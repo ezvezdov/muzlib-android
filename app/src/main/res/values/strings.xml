@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Muzlib</string>
+    <string name="python_starting">Starting embedded Python…</string>
+</resources>
