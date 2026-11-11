@@ -66,8 +66,9 @@ chaquopy {
     }
     sourceSets {
         getByName("main") {
-            // Use the muzlib core straight from its sibling checkout
-            srcDir("../../muzlib/src")
+            // Use the muzlib core straight from its sibling checkout; another checkout
+            // (e.g. a git worktree) can be used with -PmuzlibSrc=/path/to/muzlib/src
+            srcDir(providers.gradleProperty("muzlibSrc").getOrElse("../../muzlib/src"))
         }
     }
 }

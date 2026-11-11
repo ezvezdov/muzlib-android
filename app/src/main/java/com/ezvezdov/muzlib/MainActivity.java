@@ -22,8 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Feasibility spike: runs the unmodified muzlib CLI on the embedded Python
- * runtime and shows its output. Not the final architecture.
+ * Spike console: runs muzlib downloads on the embedded Python runtime, through
+ * the muzlib core's API, and shows progress. Not the final architecture.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -85,15 +85,15 @@ public class MainActivity extends AppCompatActivity {
         run.setOnClickListener(v -> {
             run.setEnabled(false);
             String cliArgs = args.getText().toString();
-            appendLine("\n$ muzlib-cli " + cliArgs);
+            appendLine("\n$ muzlib " + cliArgs);
             pythonExecutor.execute(() -> {
                 long start = System.currentTimeMillis();
                 int code;
                 try {
                     code = Python.getInstance().getModule("console")
-                            .callAttr("run_cli", cliArgs, sink).toInt();
+                            .callAttr("run", cliArgs, sink).toInt();
                 } catch (Exception e) {
-                    Log.e(TAG, "muzlib-cli failed", e);
+                    Log.e(TAG, "muzlib failed", e);
                     appendLine("Python error: " + e);
                     code = -1;
                 }

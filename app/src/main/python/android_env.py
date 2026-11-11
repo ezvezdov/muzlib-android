@@ -9,15 +9,20 @@ This module provides all three on Android:
   gives them their usual names, and is put on PATH.
 * ffmpeg's shared libraries ship zipped (libffmpeg.zip.so) and are unpacked once
   into the app's private storage, then found through LD_LIBRARY_PATH.
-* yt-dlp only enables deno by default, so QuickJS is enabled for every
-  YoutubeDL instance (muzlib creates its own and can't be configured yet).
+* yt-dlp only enables deno by default; `ydl_options()` returns the options
+  that make it use QuickJS, to pass to muzlib.
+* yt-dlp saves cookies back to its cookie file, so `cookie_file()` keeps a
+  writable copy in the app's private storage.
 """
 
 import os
+import shutil
 import stat
 import zipfile
 
 _ready = False
+_bin_dir = None
+_files_dir = None
 
 # Libraries ffmpeg needs that ship renamed in nativeLibraryDir (see FFMPEG_EXTRA_LIBS
 # in app/build.gradle.kts; keep both lists in sync) -> the name ffmpeg looks for.
@@ -32,7 +37,7 @@ _FFMPEG_EXTRA_LIBS = {
 
 def setup(native_lib_dir: str, files_dir: str) -> str:
     """Idempotently configures the process. Returns a short status report."""
-    global _ready
+    global _ready, _bin_dir, _files_dir
     bin_dir = os.path.join(files_dir, "bin")
     ffmpeg_dir = os.path.join(files_dir, "ffmpeg")
     if _ready:
@@ -55,8 +60,7 @@ def setup(native_lib_dir: str, files_dir: str) -> str:
     os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     os.environ["LD_LIBRARY_PATH"] = os.path.join(ffmpeg_dir, "usr", "lib")
 
-    _enable_quickjs(os.path.join(bin_dir, "qjs"))
-
+    _bin_dir, _files_dir = bin_dir, files_dir
     _ready = True
     return _report(bin_dir)
 
@@ -93,20 +97,18 @@ def _symlink(src: str, dst: str):
     os.symlink(src, dst)
 
 
-def _enable_quickjs(qjs_path: str):
-    import yt_dlp
+def ydl_options() -> dict:
+    """Extra yt-dlp options for muzlib on Android: use the bundled QuickJS."""
+    return {"js_runtimes": {"quickjs": {"path": os.path.join(_bin_dir, "qjs")}}}
 
-    original_init = yt_dlp.YoutubeDL.__init__
-    if getattr(original_init, "_muzlib_android", False):
-        return
 
-    def init(self, params=None, *args, **kwargs):
-        params = dict(params or {})
-        params.setdefault("js_runtimes", {"quickjs": {"path": qjs_path}})
-        original_init(self, params, *args, **kwargs)
-
-    init._muzlib_android = True
-    yt_dlp.YoutubeDL.__init__ = init
+def cookie_file() -> str:
+    """A writable cookies file, first seeded with the one bundled with muzlib."""
+    path = os.path.join(_files_dir, "cookies.txt")
+    if not os.path.exists(path):
+        import muzlib
+        shutil.copyfile(os.path.join(os.path.dirname(muzlib.__file__), "assets", "cookies.txt"), path)
+    return path
 
 
 def _report(bin_dir: str) -> str:
@@ -122,7 +124,7 @@ def _report(bin_dir: str) -> str:
             lines.append(f"{cmd[0]}: FAILED ({e})")
 
     import yt_dlp
-    with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
+    with yt_dlp.YoutubeDL({"quiet": True, **ydl_options()}) as ydl:
         for name, runtime in ydl._js_runtimes.items():
             info = runtime.info
             status = f"{info.name} {info.version}, supported={info.supported}" if info else "not usable"

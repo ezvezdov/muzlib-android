@@ -50,3 +50,27 @@ The core ran unmodified, but only thanks to an **environment adapter**
 (`android_env.py`) that recreates the desktop assumptions (tools on PATH, a writable
 working directory, a JS runtime). Hacks #5 and #7 show where muzlib needs proper
 **ports** (configuration and storage) instead of global/implicit dependencies.
+
+## Follow-up: refactoring the muzlib core (same day)
+The muzlib core now has an explicit API for front-ends (branch
+`claude/muzlib-project-scope-f408bc` in the muzlib repo); the original API keeps
+working for muzlib-cli and muzlib-desktop.
+
+| Spike problem | Now in the core |
+|---|---|
+| #5 yt-dlp patched to enable QuickJS | `Muzlib(..., ydl_options={...})` merges extra yt-dlp options |
+| Cookies read from (and written back to) the package directory | `Muzlib(..., cookie_file=path)`; the app keeps its own writable copy |
+| #7 `logs/` created in the working directory on import | importing muzlib has no side effects; the CLI calls `logging_utils.configure_file_logging()` |
+| Errors printed, `None` returned | `download_track()` raises `DownloadError` (with the track's metadata); `LibraryError` for an unusable library; `download_by_track_info()` keeps the old behaviour |
+| No progress information | `Muzlib(..., progress_hook=fn)` receives `DownloadProgress` events: downloading (bytes), converting, tagging, done |
+| CLI ignored `-a` with `--non_interactive` | fixed |
+| CLI crashed on a relative `-l` path (pre-existing) | fixed |
+
+The app's console no longer runs `cli.main()`: `console.py` (Python side of the
+adapter) parses the same arguments and drives the core through this API, so
+the yt-dlp patch is gone. Verified on the emulator (see `refactor-console.png`)
+and with the desktop CLI; 128 unit tests pass (11 new).
+
+Still open: search/metadata failures (ytmusicapi, network) are not typed yet,
+`restore_library()` still prints errors, and the Java-side `MusicDownloader`
+port is not written yet.
