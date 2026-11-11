@@ -1,7 +1,11 @@
 package com.ezvezdov.muzlib;
 
 import android.os.Bundle;
+import android.os.Environment;
 import android.util.Log;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
@@ -13,14 +17,27 @@ import androidx.core.view.WindowInsetsCompat;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
+import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * Feasibility spike: runs the unmodified muzlib CLI on the embedded Python
+ * runtime and shows its output. Not the final architecture.
+ */
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "Muzlib";
 
+    /** Receives output lines from Python; called on the Python worker thread. */
+    public interface LineSink {
+        void onLine(String line);
+    }
+
     private final ExecutorService pythonExecutor = Executors.newSingleThreadExecutor();
+
+    private TextView output;
+    private ScrollView scroll;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,23 +50,64 @@ public class MainActivity extends AppCompatActivity {
             return insets;
         });
 
-        TextView status = findViewById(R.id.status);
+        output = findViewById(R.id.output);
+        scroll = findViewById(R.id.scroll);
+        EditText args = findViewById(R.id.args);
+        Button run = findViewById(R.id.run);
 
-        // Starting Python and importing yt-dlp takes a while, so keep it off the UI thread.
+        // App-specific storage needs no permission and is reachable over adb/USB
+        File library = new File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Muzlib");
+        if (args.getText().length() == 0) {
+            args.setText("-l \"" + library + "\" -d song --artist \"Ludwig Göransson\""
+                    + " --song \"Can You Hear The Music\" --non_interactive");
+        }
+
+        LineSink sink = this::appendLine;
+
+        // Starting Python and preparing ffmpeg takes a while, so keep it off the UI thread.
         pythonExecutor.execute(() -> {
-            String result;
             try {
                 if (!Python.isStarted()) {
                     Python.start(new AndroidPlatform(getApplicationContext()));
                 }
-                result = Python.getInstance().getModule("smoke").callAttr("versions").toString();
-                Log.i(TAG, "Embedded Python OK:\n" + result);
+                Python py = Python.getInstance();
+                appendLine(py.getModule("smoke").callAttr("versions").toString());
+                appendLine(py.getModule("android_env").callAttr("setup",
+                        getApplicationInfo().nativeLibraryDir,
+                        getFilesDir().getAbsolutePath()).toString());
+                runOnUiThread(() -> run.setEnabled(true));
             } catch (Exception e) {
                 Log.e(TAG, "Embedded Python failed", e);
-                result = "Python error: " + e.getMessage();
+                appendLine("Python error: " + e);
             }
-            String text = result;
-            runOnUiThread(() -> status.setText(text));
+        });
+
+        run.setOnClickListener(v -> {
+            run.setEnabled(false);
+            String cliArgs = args.getText().toString();
+            appendLine("\n$ muzlib-cli " + cliArgs);
+            pythonExecutor.execute(() -> {
+                long start = System.currentTimeMillis();
+                int code;
+                try {
+                    code = Python.getInstance().getModule("console")
+                            .callAttr("run_cli", cliArgs, sink).toInt();
+                } catch (Exception e) {
+                    Log.e(TAG, "muzlib-cli failed", e);
+                    appendLine("Python error: " + e);
+                    code = -1;
+                }
+                appendLine("[exit " + code + " after " + (System.currentTimeMillis() - start) / 1000 + " s]");
+                runOnUiThread(() -> run.setEnabled(true));
+            });
+        });
+    }
+
+    private void appendLine(String line) {
+        Log.i(TAG, line);
+        runOnUiThread(() -> {
+            output.append(line + "\n");
+            scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN));
         });
     }
 

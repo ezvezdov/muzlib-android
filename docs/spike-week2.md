@@ -1,0 +1,52 @@
+# Week 2 feasibility spike: running muzlib on Android
+
+**Date:** 2026-11-11 · **Device:** Android 17 emulator (x86_64, Medium Phone API 37)
+
+## Question
+Can the existing Python `muzlib` core run **unmodified** inside the Android app,
+including the parts that depend on native tools (FFmpeg, a JavaScript runtime)?
+
+## Result: yes
+The unmodified `muzlib-cli` runs inside the app (Chaquopy, Python 3.14) and
+downloads a fully tagged track (see `spike-console.png`):
+
+| Check | Result |
+|---|---|
+| Search (ytmusicapi) | works |
+| Download (yt-dlp) | works, ~45–60 s per track on the emulator |
+| FFmpeg remux to Ogg Opus | works (ffmpeg 7.1.1 runs as a subprocess) |
+| Tags + cover art (mutagen) | works (title, artist, album, date, track no., cover) |
+| Synced lyrics (syncedlyrics) | works (pure-Python rapidfuzz) |
+| JS runtime | QuickJS 2025-04-26 accepted by yt-dlp (`supported=True`) |
+
+## Problems found and how they were solved
+
+| # | Problem | Solution in the spike |
+|---|---|---|
+| 1 | No FFmpeg in Chaquopy; muzlib's yt-dlp postprocessor always needs it | Reuse the Termux-built ffmpeg from the `youtubedl-android` AAR (`libffmpeg.so`), extracted at build time; its zipped shared libraries are unpacked once at first start |
+| 2 | Android only lets apps execute binaries from `nativeLibraryDir` | Binaries ship as `lib*.so`, `useLegacyPackaging = true`, symlinks `bin/ffmpeg`, `bin/ffprobe`, `bin/qjs` on `PATH` |
+| 3 | ffmpeg needs 5 libraries youtubedl-android ships in its *Python* bundle (`libc++_shared`, `libexpat`, `libcrypto`, `libandroid-support`, `libandroid-posix-semaphore`) | Extracted from that bundle and packaged under unique `libffx_*.so` names, linked back to their real names at runtime |
+| 4 | `deno` (muzlib's JS runtime dependency) has no Android build | Use QuickJS (`libqjs.so`) from the same AAR; yt-dlp supports it |
+| 5 | yt-dlp enables only deno by default, and muzlib creates its own `YoutubeDL` | **Spike hack:** `YoutubeDL.__init__` is patched to enable QuickJS |
+| 6 | `syncedlyrics` depends on `rapidfuzz`, which has no Android wheels | Local pure-Python wheel (`app/wheels/`, C++ extensions stripped, rapidfuzz falls back to `*_py` modules) |
+| 7 | muzlib writes `logs/` and `db.json` relative to the working directory (`/` on Android) | `os.chdir(filesDir)` before importing muzlib |
+| 8 | Android's umask 077 makes downloaded tracks unreadable outside the app | `os.umask(0o007)` |
+| 9 | No terminal: `questionary` prompts can't work | Only `--non_interactive` mode is usable; output is streamed to a TextView |
+
+## Findings in muzlib itself (input for the Week 2 refactoring)
+- `cli.py`: with `--non_interactive`, `-a/--audio_format` is ignored and always set to `opus`.
+- The core can't be configured with extra yt-dlp options (needed for the JS runtime instead of hack #5).
+- Errors are printed instead of raised; no progress callbacks (the console only sees rich's text output).
+- `sys.platform` is `"android"` on Python 3.13+, so `get_default_music_directory()` falls back to `~/Music/Muzlib`.
+- Without a JS runtime, downloads currently still work through yt-dlp's fallback client, but yt-dlp marks this as deprecated, so a JS runtime is needed for reliability.
+
+## Costs and risks
+- **APK size:** ~116 MB debug APK for two ABIs (ffmpeg libraries are ~35–39 MB per ABI zipped, ~92 MB unpacked on the device). Splitting APKs per ABI or using a smaller ffmpeg build would reduce this.
+- **Third-party binaries:** ffmpeg, QuickJS and the extra libraries come from the `youtubedl-android` project (Termux builds); updates depend on that project.
+- **Not tested yet:** a real ARM device, long downloads in the background (WorkManager), cookies.
+
+## Architectural takeaway
+The core ran unmodified, but only thanks to an **environment adapter**
+(`android_env.py`) that recreates the desktop assumptions (tools on PATH, a writable
+working directory, a JS runtime). Hacks #5 and #7 show where muzlib needs proper
+**ports** (configuration and storage) instead of global/implicit dependencies.

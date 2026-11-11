@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Muzlib</string>
-    <string name="python_starting">Starting embedded Python…</string>
+    <string name="console_title">muzlib-cli console (spike)</string>
+    <string name="cli_args_hint">muzlib-cli arguments</string>
+    <string name="run">Run</string>
 </resources>
