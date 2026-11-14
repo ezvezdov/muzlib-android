@@ -11,15 +11,17 @@ This module provides all three on Android:
   into the app's private storage, then found through LD_LIBRARY_PATH.
 * yt-dlp only enables deno by default; `ydl_options()` returns the options
   that make it use QuickJS, to pass to muzlib.
-* yt-dlp saves cookies back to its cookie file, so `cookie_file()` keeps a
-  writable copy in the app's private storage.
+* No cookies are used: muzlib's bundled cookies make YouTube answer 403
+  (see docs/spike-week2.md). Signing in through a WebView is planned instead.
 """
 
 import os
-import shutil
 import stat
+import threading
 import zipfile
 
+# Every activity instance (e.g. after a screen rotation) calls setup() from its own thread
+_lock = threading.Lock()
 _ready = False
 _bin_dir = None
 _files_dir = None
@@ -37,11 +39,16 @@ _FFMPEG_EXTRA_LIBS = {
 
 def setup(native_lib_dir: str, files_dir: str) -> str:
     """Idempotently configures the process. Returns a short status report."""
+    with _lock:
+        if not _ready:
+            _setup(native_lib_dir, files_dir)
+    return _report()
+
+
+def _setup(native_lib_dir: str, files_dir: str):
     global _ready, _bin_dir, _files_dir
     bin_dir = os.path.join(files_dir, "bin")
     ffmpeg_dir = os.path.join(files_dir, "ffmpeg")
-    if _ready:
-        return _report(bin_dir)
 
     # muzlib writes logs/ and db.json relative to the working directory, which is "/" on Android
     os.chdir(files_dir)
@@ -60,9 +67,13 @@ def setup(native_lib_dir: str, files_dir: str) -> str:
     os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     os.environ["LD_LIBRARY_PATH"] = os.path.join(ffmpeg_dir, "usr", "lib")
 
+    # Earlier builds copied muzlib's bundled (leaked) cookies here; don't keep them
+    old_cookies = os.path.join(files_dir, "cookies.txt")
+    if os.path.exists(old_cookies):
+        os.remove(old_cookies)
+
     _bin_dir, _files_dir = bin_dir, files_dir
     _ready = True
-    return _report(bin_dir)
 
 
 def _unpack_ffmpeg_libs(archive: str, target: str):
@@ -102,16 +113,7 @@ def ydl_options() -> dict:
     return {"js_runtimes": {"quickjs": {"path": os.path.join(_bin_dir, "qjs")}}}
 
 
-def cookie_file() -> str:
-    """A writable cookies file, first seeded with the one bundled with muzlib."""
-    path = os.path.join(_files_dir, "cookies.txt")
-    if not os.path.exists(path):
-        import muzlib
-        shutil.copyfile(os.path.join(os.path.dirname(muzlib.__file__), "assets", "cookies.txt"), path)
-    return path
-
-
-def _report(bin_dir: str) -> str:
+def _report() -> str:
     import subprocess
 
     lines = []

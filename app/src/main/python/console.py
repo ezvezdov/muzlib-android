@@ -72,7 +72,6 @@ def run(args: str, sink) -> int:
     search_type = {"artist": SearchType.ARTIST, "album": SearchType.ALBUM, "song": SearchType.SONG}[opts.download_type]
     try:
         ml = Muzlib(opts.library_path, audio_format=opts.audio_format,
-                    cookie_file=android_env.cookie_file(),
                     ydl_options=android_env.ydl_options(),
                     progress_hook=_ProgressPrinter(sink))
 

@@ -74,3 +74,17 @@ and with the desktop CLI; 128 unit tests pass (11 new).
 Still open: search/metadata failures (ytmusicapi, network) are not typed yet,
 `restore_library()` still prints errors, and the Java-side `MusicDownloader`
 port is not written yet.
+
+## Follow-up: HTTP 403 on every download (2026-11-14)
+Every download started failing with `HTTP Error 403: Forbidden`, in the app
+and with the desktop CLI alike. Cause: muzlib's bundled `assets/cookies.txt`
+is a signed-in Google session; with cookies, yt-dlp switches to YouTube's web
+clients, whose media URLs are now refused. Without cookies yt-dlp uses the
+TV/visionOS clients and downloads work.
+
+Fix: the core sends no cookies unless a front-end passes `cookie_file`, and
+the app no longer copies the bundled file (and deletes its old copy). Signing
+in through a WebView (Week 3) is the planned way to provide cookies.
+
+Also fixed: `android_env.setup()` could run on two threads at once (one per
+activity instance) and crash while replacing symlinks; it now holds a lock.
