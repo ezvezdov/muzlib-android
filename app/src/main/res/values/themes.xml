@@ -2,4 +2,14 @@
 <resources>
 
     <style name="Theme.Muzlib" parent="Theme.Material3.DayNight.NoActionBar" />
+
+    <!-- Bold step headings, like muzlib-desktop -->
+    <style name="Muzlib.SectionTitle" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>

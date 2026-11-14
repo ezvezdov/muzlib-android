@@ -7,6 +7,7 @@ import com.chaquo.python.PyException;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import com.ezvezdov.muzlib.core.AudioFormat;
 import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
 import com.ezvezdov.muzlib.core.MusicDownloader;
@@ -30,17 +31,12 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
     private final Context appContext;
     private final String libraryPath;
-    private final String audioFormat;
     private PyObject bridge;
 
-    /**
-     * @param libraryDir  folder the music library is stored in
-     * @param audioFormat "opus", "m4a" or "mp3"
-     */
-    public ChaquopyMuzlibAdapter(Context context, File libraryDir, String audioFormat) {
+    /** @param libraryDir folder the music library is stored in */
+    public ChaquopyMuzlibAdapter(Context context, File libraryDir) {
         this.appContext = context.getApplicationContext();
         this.libraryPath = libraryDir.getAbsolutePath();
-        this.audioFormat = audioFormat;
     }
 
     @Override
@@ -53,18 +49,21 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         PyObject response = call("search", type.name(), artist, title == null ? "" : title);
         List<SearchResult> results = new ArrayList<>();
         for (PyObject item : response.callAttr("get", "results").asList()) {
-            results.add(new SearchResult(item(item, "id"), type, item(item, "title")));
+            results.add(new SearchResult(item(item, "id"), type, item(item, "title"), item(item, "name"),
+                    item(item, "artists"), item(item, "album"), item(item, "thumbnail")));
         }
         return results;
     }
 
     @Override
-    public DownloadSummary download(SearchResult result, DownloadListener listener) throws MuzlibException {
-        PyObject counts = call("download", result.id(), new Callbacks(listener));
+    public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
+            throws MuzlibException {
+        PyObject counts = call("download", result.id(), format.name(), new Callbacks(listener));
         return new DownloadSummary(
                 counts.callAttr("get", "downloaded").toInt(),
                 counts.callAttr("get", "skipped").toInt(),
-                counts.callAttr("get", "failed").toInt());
+                counts.callAttr("get", "failed").toInt(),
+                counts.callAttr("get", "cancelled").toBoolean());
     }
 
     /** Starts Python and the muzlib bridge on first use. */
@@ -81,7 +80,7 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
             Log.i(TAG, py.getModule("android_env").callAttr("setup",
                     appContext.getApplicationInfo().nativeLibraryDir,
                     appContext.getFilesDir().getAbsolutePath()).toString());
-            bridge = py.getModule("muzlib_bridge").callAttr("Bridge", libraryPath, audioFormat);
+            bridge = py.getModule("muzlib_bridge").callAttr("Bridge", libraryPath);
             return bridge;
         } catch (PyException e) {
             throw new MuzlibException(MuzlibException.Kind.UNEXPECTED,
@@ -150,6 +149,10 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
         public void trackFailed(String title, String reason) {
             listener.onTrackFailed(title, reason);
+        }
+
+        public boolean isCancelled() {
+            return listener.isCancelled();
         }
     }
 }

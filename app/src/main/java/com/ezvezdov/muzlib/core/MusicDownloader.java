@@ -35,7 +35,10 @@ public interface MusicDownloader {
      * doesn't stop the remaining tracks.
      *
      * @param result   a result returned by {@link #search} on this instance
-     * @param listener receives progress, called on the calling thread
+     * @param format   the format to save the tracks in
+     * @param listener receives progress, called on the calling thread; can cancel the
+     *                 download, which then stops after the current track
      */
-    DownloadSummary download(SearchResult result, DownloadListener listener) throws MuzlibException;
+    DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
+            throws MuzlibException;
 }

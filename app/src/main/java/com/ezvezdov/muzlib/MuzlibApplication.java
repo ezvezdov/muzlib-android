@@ -19,10 +19,14 @@ public class MuzlibApplication extends Application {
     /** The process-wide downloader (the Python engine can only be started once per process). */
     public synchronized MusicDownloader downloader() {
         if (downloader == null) {
-            // App-specific storage needs no permission and is reachable over adb/USB
-            File library = new File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Muzlib");
-            downloader = new ChaquopyMuzlibAdapter(this, library, "opus");
+            downloader = new ChaquopyMuzlibAdapter(this, libraryDir());
         }
         return downloader;
+    }
+
+    /** Where the music library is stored. */
+    public File libraryDir() {
+        // App-specific storage needs no permission and is reachable over adb/USB
+        return new File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Muzlib");
     }
 }

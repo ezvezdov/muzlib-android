@@ -27,4 +27,12 @@ public interface DownloadListener {
 
     /** The track could not be downloaded; the download continues with the next track. */
     void onTrackFailed(String title, String reason);
+
+    /**
+     * Polled before each track; returning true stops the download there. A track that
+     * is already being downloaded is finished first.
+     */
+    default boolean isCancelled() {
+        return false;
+    }
 }

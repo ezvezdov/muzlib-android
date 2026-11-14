@@ -12,38 +12,56 @@ import android_env
 
 _log = logging.getLogger("muzlib.android")
 
+# Formats muzlib supports; Java passes AudioFormat names
+_FORMATS = ("M4A", "OPUS", "MP3")
+
 
 def _error(kind: str, e: BaseException) -> dict:
     _log.error("%s error: %s", kind, traceback.format_exc())
     return {"error": kind, "message": str(e) or type(e).__name__}
 
 
+def _thumbnail_url(result: dict) -> str:
+    # Like muzlib-desktop: the largest thumbnail that is at most 200 px wide
+    url = ""
+    for thumbnail in result.get("thumbnails") or []:
+        if thumbnail.get("width", 0) > 200:
+            break
+        url = thumbnail.get("url", "")
+    return url
+
+
+def _artist_names(result: dict) -> str:
+    return ", ".join(artist["name"] for artist in result.get("artists") or [])
+
+
 class Bridge:
     """One muzlib library. Search results are kept so they can be downloaded by id."""
 
-    def __init__(self, library_path: str, audio_format: str):
+    def __init__(self, library_path: str):
         self._library_path = library_path
-        self._audio_format = audio_format
-        self._ml = None
+        self._instances = {}
         self._callbacks = None
         self._results = {}
 
-    def _muzlib(self):
-        # Created lazily so a broken library path is reported as an error, not a crash
-        if self._ml is None:
+    def _muzlib(self, audio_format: str):
+        # One Muzlib per format, since the format is fixed when it's created
+        if audio_format not in self._instances:
             from muzlib.muzlib import Muzlib
-            self._ml = Muzlib(self._library_path, audio_format=self._audio_format,
-                              ydl_options=android_env.ydl_options(),
-                              progress_hook=self._on_progress)
-        return self._ml
+            self._instances[audio_format] = Muzlib(
+                self._library_path, audio_format=audio_format.lower(),
+                ydl_options=android_env.ydl_options(),
+                progress_hook=self._on_progress)
+        return self._instances[audio_format]
 
     def search(self, search_type: str, artist: str, title: str):
-        """Returns {"results": [{"id", "title"}, ...]} or an error dict."""
+        """Returns {"results": [{"id", "title", "name", "artists", "album", "thumbnail"}, ...]} or an error dict."""
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
 
         try:
-            ml = self._muzlib()
+            # Searching doesn't depend on the format; any instance will do
+            ml = self._muzlib(_FORMATS[0])
         except LibraryError as e:
             return _error("library", e)
         except Exception as e:
@@ -56,10 +74,21 @@ class Bridge:
                             album_name=title if st == SearchType.ALBUM else "",
                             song_name=title if st == SearchType.SONG else "")
             results = []
-            for result in ml.go_though_search_results(raw, st):
+            for result in raw:
+                # Read the fields before go_though_search_results rewrites "title"
+                if st == SearchType.ARTIST:
+                    name = artists = result.get("artist", "")
+                    album = ""
+                else:
+                    name, artists = result.get("title", ""), _artist_names(result)
+                    album = (result.get("album") or {}).get("name", "") if st == SearchType.SONG else ""
+                thumbnail = _thumbnail_url(result)
+                display = next(ml.go_though_search_results([result], st))["title"]
+
                 key = f"{st.name}:{len(self._results)}"
                 self._results[key] = (st, result)
-                results.append({"id": key, "title": result["title"]})
+                results.append({"id": key, "title": display, "name": name, "artists": artists,
+                                "album": album, "thumbnail": thumbnail})
             return {"results": results}
         except MuzlibError as e:
             return _error("library", e)
@@ -67,20 +96,23 @@ class Bridge:
             # ytmusicapi/network failures aren't typed by muzlib yet
             return _error("service", e)
 
-    def download(self, result_id: str, callbacks):
+    def download(self, result_id: str, audio_format: str, callbacks):
         """Downloads a search result, reporting to `callbacks`. Returns counts or an error dict."""
         from muzlib.errors import DownloadError, LibraryError
 
-        if result_id not in self._results:
-            return {"error": "unexpected", "message": f"Unknown search result {result_id}"}
+        if result_id not in self._results or audio_format not in _FORMATS:
+            return {"error": "unexpected", "message": f"Unknown search result or format: {result_id}, {audio_format}"}
         st, result = self._results[result_id]
-        ml = self._muzlib()
 
-        counts = {"downloaded": 0, "skipped": 0, "failed": 0}
+        counts = {"downloaded": 0, "skipped": 0, "failed": 0, "cancelled": False}
         self._callbacks = callbacks
         try:
+            ml = self._muzlib(audio_format)
             total = ml.get_download_summary(result, st)
             for index, track_info in enumerate(ml.get_track_info(result, st), start=1):
+                if callbacks.isCancelled():
+                    counts["cancelled"] = True
+                    break
                 name = f"{track_info['track_artists_str']} - {track_info['track_name']}"
                 callbacks.trackStarted(name, index, total)
                 try:

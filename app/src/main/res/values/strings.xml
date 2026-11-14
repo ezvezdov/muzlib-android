@@ -1,20 +1,43 @@
 <resources>
     <string name="app_name">Muzlib</string>
-    <string name="type_song">Song</string>
-    <string name="type_album">Album</string>
+
+    <!-- Same steps as muzlib-desktop -->
+    <string name="step_library">1. Select library directory and audio format:</string>
+    <string name="step_type">2. Select download type:</string>
+    <string name="step_info">3. Write information about the artist/album/song:</string>
+    <string name="step_result">4. Check information about found artist/album/song:</string>
+
+    <string name="library_folder">Library folder</string>
+    <string name="library_folder_helper">App storage; choosing another folder is not supported yet</string>
+    <string name="audio_format">Audio format</string>
     <string name="type_artist">Artist</string>
-    <string name="artist_hint">Artist</string>
-    <string name="song_hint">Song title</string>
-    <string name="album_hint">Album title</string>
+    <string name="type_album">Album</string>
+    <string name="type_song">Song</string>
+    <string name="artist_hint">Artist name</string>
+    <string name="album_hint">Album name</string>
+    <string name="song_hint">Song name</string>
     <string name="search">Search</string>
+    <string name="cancel">Cancel</string>
     <string name="download">Download</string>
+    <string name="preview_image">Cover</string>
+    <string name="previous_result">Previous result</string>
+    <string name="next_result">Next result</string>
+    <string name="open_music">Open downloaded music</string>
+    <string name="no_player">No app can play this file</string>
+
     <string name="starting">Starting…</string>
-    <string name="ready">Ready</string>
-    <string name="searching">Searching…</string>
     <string name="no_results">Nothing found</string>
-    <string name="pick_result">%1$d results, pick one</string>
-    <string name="track_progress">Track %1$d of %2$d</string>
-    <string name="track_progress_unknown">Track %1$d</string>
-    <string name="download_done">%1$d downloaded, %2$d skipped, %3$d failed</string>
-    <string name="error">Error: %1$s</string>
+    <string name="result_position">Result %1$d of %2$d</string>
+    <string name="retrieving">Retrieving information…</string>
+    <string name="done">Done!</string>
+    <string name="done_with_failures">Done, %1$d failed</string>
+    <string name="percent">%1$d%%</string>
+    <string name="percent_zero" formatted="false">0%</string>
+    <string name="count">[%1$d/%2$d]</string>
+    <string name="count_zero">[0/0]</string>
+
+    <string name="label_artist">Artist:</string>
+    <string name="label_artists">Artists:</string>
+    <string name="label_album">Album:</string>
+    <string name="label_title">Title:</string>
 </resources>

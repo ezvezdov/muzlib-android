@@ -105,3 +105,28 @@ The app now follows the ports-and-adapters structure (see `port-ui.png`):
 - `ArchitectureTest` (JVM unit test) enforces the dependency rules by scanning imports:
   `core` may not import Android/Chaquopy/adapters, `ui` may not import Chaquopy or `python`.
   Verified it fails when a forbidden import is added.
+
+## Follow-up: UI modelled on muzlib-desktop (2026-11-14)
+`MainActivity` now reproduces muzlib-desktop's single page and its phases
+(setup → result preview → downloading → done): library folder and audio
+format, Artist/Album/Song choice, search fields, a preview of each result with
+its cover and up/down buttons to browse results, a track-count progress bar,
+and "Open downloaded music" (see `desktop-ui-setup.png`, `desktop-ui-download.png`).
+
+Port changes this needed: `download()` takes an `AudioFormat`, `SearchResult`
+carries preview data (name, artists, album, thumbnail URL), `DownloadListener`
+can cancel (`isCancelled()`, polled before each track), and `DownloadSummary`
+reports whether the download was cancelled.
+
+Differences from the desktop app, forced by Android:
+- The library folder can't be chosen (muzlib needs file paths; Android's folder
+  picker gives content URIs). The app's own storage is shown instead.
+- Cancel can't kill the engine's thread: the screen resets immediately and the
+  download stops before the next track.
+- "Open downloaded music" opens the last track in a music player (via a
+  FileProvider) instead of a file manager.
+
+Verified on the emulator: album search with 12 results browsed with the arrows,
+album download with progress [2/11] then Cancel (no further tracks saved),
+a song saved as `.mp3` (tags and cover checked with ffprobe), and the player
+opening from "Open downloaded music".
