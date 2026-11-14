@@ -22,12 +22,16 @@ def _error(kind: str, e: BaseException) -> dict:
 
 
 def _thumbnail_url(result: dict) -> str:
-    # Like muzlib-desktop: the largest thumbnail that is at most 200 px wide
+    # Like muzlib-desktop: the largest thumbnail that is at most 200 px wide,
+    # or the smallest one when all are bigger (common for artists)
+    thumbnails = result.get("thumbnails") or []
     url = ""
-    for thumbnail in result.get("thumbnails") or []:
+    for thumbnail in thumbnails:
         if thumbnail.get("width", 0) > 200:
             break
         url = thumbnail.get("url", "")
+    if not url and thumbnails:
+        url = thumbnails[0].get("url", "")
     return url
 
 

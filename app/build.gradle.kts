@@ -161,6 +161,7 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
     implementation(libs.androidx.activity)
+    implementation(libs.androidx.recyclerview)
     nativeTools(variantOf(libs.youtubedl.android.ffmpeg) { artifactType("aar") })
     nativeTools(variantOf(libs.youtubedl.android.library) { artifactType("aar") })
     testImplementation(libs.junit)

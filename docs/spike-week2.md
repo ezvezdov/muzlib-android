@@ -130,3 +130,19 @@ Verified on the emulator: album search with 12 results browsed with the arrows,
 album download with progress [2/11] then Cancel (no further tracks saved),
 a song saved as `.mp3` (tags and cover checked with ffprobe), and the player
 opening from "Open downloaded music".
+
+## Material You redesign
+
+The desktop-style single page was replaced by a screen in the style of the Android system apps:
+
+- Material 3 with dynamic colour: the palette follows the wallpaper, and light and dark themes are supported.
+- A large collapsing title, a rounded search field, and Songs/Albums/Artists filter chips. One search box replaces the separate artist and title fields; muzlib's `search()` now joins only the non-empty terms.
+- Results appear as a list (round pictures for artists) with a download button on each row. A whole artist's discography asks for confirmation first.
+- A card at the bottom follows the download, like a mini player: cover, current track, "n of m", a progress bar that moves within each track, and stop. When the download finishes, the card offers Play.
+- The audio format and library folder moved to a Settings screen styled like the Android 16 Settings app (rounded groups, single-choice dialog). The format is saved in SharedPreferences.
+
+Screenshots: `material-ui-download.png`, `material-ui-settings.png`, `material-ui-dark.png`.
+
+**Finding: the embedded interpreter must be used from one thread.** Searching on one Java thread and downloading on another deadlocked: the download thread stayed blocked inside `PyObject.callAttr` and no Python code was running (confirmed with a Java stack dump and a `faulthandler` dump). `ChaquopyMuzlibAdapter` now confines all Python work to a single `muzlib-python` thread, so callers on other threads wait their turn. This is thread confinement behind the port: the UI doesn't need to know about it. As a result, a search started during a download runs after the download finishes, and the UI says so. This is a constraint for the WorkManager design in Week 3.
+
+Known limitation: results and the download card are lost when the activity is recreated (rotation, theme change). They'll survive once state moves to a ViewModel and the download moves to WorkManager in Week 3.

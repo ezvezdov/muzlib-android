@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings in the style of the Android 16 Settings app: large title and rounded groups of rows -->
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/settings_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
+
+    <com.google.android.material.appbar.AppBarLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fitsSystemWindows="true"
+        app:liftOnScroll="true"
+        app:liftOnScrollTargetViewId="@id/settings_scroll">
+
+        <com.google.android.material.appbar.CollapsingToolbarLayout
+            style="?attr/collapsingToolbarLayoutLargeStyle"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/collapsingToolbarLayoutLargeSize"
+            app:layout_scrollFlags="scroll|exitUntilCollapsed|snap"
+            app:title="@string/settings">
+
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/settings_toolbar"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                android:elevation="0dp"
+                app:layout_collapseMode="pin"
+                app:navigationContentDescription="@string/navigate_up"
+                app:navigationIcon="@drawable/ic_arrow_back" />
+        </com.google.android.material.appbar.CollapsingToolbarLayout>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/settings_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="24dp">
+
+            <TextView
+                style="@style/Muzlib.SettingsHeader"
+                android:paddingTop="8dp"
+                android:text="@string/settings_library" />
+
+            <LinearLayout style="@style/Muzlib.SettingsGroup">
+
+                <LinearLayout
+                    android:id="@+id/row_audio_format"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_equalizer" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/audio_format" />
+
+                        <TextView
+                            android:id="@+id/audio_format_summary"
+                            style="@style/Muzlib.SettingsSummary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="?attr/colorSurface" />
+
+                <LinearLayout style="@style/Muzlib.SettingsRow">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_folder_open" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/library_folder" />
+
+                        <TextView
+                            android:id="@+id/library_folder_summary"
+                            style="@style/Muzlib.SettingsSummary"
+                            android:textIsSelectable="true" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                style="@style/Muzlib.SettingsHeader"
+                android:text="@string/settings_about" />
+
+            <LinearLayout style="@style/Muzlib.SettingsGroup">
+
+                <LinearLayout style="@style/Muzlib.SettingsRow">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_info" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/version" />
+
+                        <TextView
+                            android:id="@+id/version_summary"
+                            style="@style/Muzlib.SettingsSummary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="?attr/colorSurface" />
+
+                <LinearLayout style="@style/Muzlib.SettingsRow">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_music_note" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/engine" />
+
+                        <TextView
+                            style="@style/Muzlib.SettingsSummary"
+                            android:text="@string/engine_summary" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

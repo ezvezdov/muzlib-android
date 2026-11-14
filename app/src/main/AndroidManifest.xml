@@ -25,6 +25,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.SettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+
         <!-- Lets music players open downloaded tracks ("Open downloaded music") -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -19,11 +19,20 @@ import com.ezvezdov.muzlib.core.Stage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * {@link MusicDownloader} backed by the Python muzlib core, running in the app's
  * process on the embedded Chaquopy interpreter. The only class that knows about
  * Python; everything Python-side goes through {@code muzlib_bridge.py}.
+ *
+ * <p>All Python work is confined to one thread: calling the interpreter from two Java
+ * threads deadlocked on the GIL (seen with Chaquopy 17.2 / Python 3.14), so callers on
+ * other threads wait for their turn. A search started during a download therefore runs
+ * after the download.
  */
 public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
@@ -31,6 +40,8 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
     private final Context appContext;
     private final String libraryPath;
+    private final ExecutorService pythonThread =
+            Executors.newSingleThreadExecutor(r -> new Thread(r, "muzlib-python"));
     private PyObject bridge;
 
     /** @param libraryDir folder the music library is stored in */
@@ -41,11 +52,15 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
     @Override
     public void prepare() throws MuzlibException {
-        bridge();
+        onPythonThread(this::bridge);
     }
 
     @Override
     public List<SearchResult> search(SearchType type, String artist, String title) throws MuzlibException {
+        return onPythonThread(() -> doSearch(type, artist, title));
+    }
+
+    private List<SearchResult> doSearch(SearchType type, String artist, String title) throws MuzlibException {
         PyObject response = call("search", type.name(), artist, title == null ? "" : title);
         List<SearchResult> results = new ArrayList<>();
         for (PyObject item : response.callAttr("get", "results").asList()) {
@@ -58,6 +73,11 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     @Override
     public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
+        return onPythonThread(() -> doDownload(result, format, listener));
+    }
+
+    private DownloadSummary doDownload(SearchResult result, AudioFormat format, DownloadListener listener)
+            throws MuzlibException {
         PyObject counts = call("download", result.id(), format.name(), new Callbacks(listener));
         return new DownloadSummary(
                 counts.callAttr("get", "downloaded").toInt(),
@@ -66,8 +86,27 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 counts.callAttr("get", "cancelled").toBoolean());
     }
 
-    /** Starts Python and the muzlib bridge on first use. */
-    private synchronized PyObject bridge() throws MuzlibException {
+    /** Runs {@code task} on the Python thread and waits for it, keeping its exceptions. */
+    private <T> T onPythonThread(Callable<T> task) throws MuzlibException {
+        try {
+            return pythonThread.submit(task).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MuzlibException(MuzlibException.Kind.UNEXPECTED, "Interrupted", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof MuzlibException muzlibException) {
+                throw muzlibException;
+            }
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new MuzlibException(MuzlibException.Kind.UNEXPECTED, String.valueOf(cause), cause);
+        }
+    }
+
+    /** Starts Python and the muzlib bridge on first use. Python thread only. */
+    private PyObject bridge() throws MuzlibException {
         if (bridge != null) {
             return bridge;
         }
