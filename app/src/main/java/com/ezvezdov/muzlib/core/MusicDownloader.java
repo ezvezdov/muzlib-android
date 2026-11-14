@@ -1,0 +1,41 @@
+package com.ezvezdov.muzlib.core;
+
+import java.util.List;
+
+/**
+ * Port to the music download engine: finds music and downloads it, with metadata,
+ * into the user's library.
+ *
+ * <p>Methods block until the work is done (searching takes seconds, downloading an
+ * album minutes), so they must not be called on the main thread. Implementations
+ * are not required to support concurrent calls.
+ */
+public interface MusicDownloader {
+
+    /**
+     * Starts the engine ahead of time, so the first search doesn't pay for it.
+     * Optional: the other methods prepare the engine themselves when needed.
+     */
+    default void prepare() throws MuzlibException {
+    }
+
+    /**
+     * Searches for music.
+     *
+     * @param type   what to search for
+     * @param artist the artist's name (recommended for every type)
+     * @param title  the song or album title; ignored for {@link SearchType#ARTIST}
+     * @return the matches, best first; empty if nothing was found
+     */
+    List<SearchResult> search(SearchType type, String artist, String title) throws MuzlibException;
+
+    /**
+     * Downloads every track of a search result (one song, an album, or an artist's
+     * discography). A track that fails is reported to the listener and skipped; it
+     * doesn't stop the remaining tracks.
+     *
+     * @param result   a result returned by {@link #search} on this instance
+     * @param listener receives progress, called on the calling thread
+     */
+    DownloadSummary download(SearchResult result, DownloadListener listener) throws MuzlibException;
+}

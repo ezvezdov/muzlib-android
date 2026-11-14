@@ -10,3 +10,7 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# Called from Python (muzlib_bridge.py) by reflection
+-keep class com.ezvezdov.muzlib.python.ChaquopyMuzlibAdapter$Callbacks {
+    public *;
+}

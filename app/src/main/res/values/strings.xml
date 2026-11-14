@@ -1,6 +1,20 @@
 <resources>
     <string name="app_name">Muzlib</string>
-    <string name="console_title">muzlib console (spike)</string>
-    <string name="cli_args_hint">muzlib arguments (as for muzlib-cli)</string>
-    <string name="run">Run</string>
+    <string name="type_song">Song</string>
+    <string name="type_album">Album</string>
+    <string name="type_artist">Artist</string>
+    <string name="artist_hint">Artist</string>
+    <string name="song_hint">Song title</string>
+    <string name="album_hint">Album title</string>
+    <string name="search">Search</string>
+    <string name="download">Download</string>
+    <string name="starting">Starting…</string>
+    <string name="ready">Ready</string>
+    <string name="searching">Searching…</string>
+    <string name="no_results">Nothing found</string>
+    <string name="pick_result">%1$d results, pick one</string>
+    <string name="track_progress">Track %1$d of %2$d</string>
+    <string name="track_progress_unknown">Track %1$d</string>
+    <string name="download_done">%1$d downloaded, %2$d skipped, %3$d failed</string>
+    <string name="error">Error: %1$s</string>
 </resources>

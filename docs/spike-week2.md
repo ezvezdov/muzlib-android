@@ -88,3 +88,20 @@ in through a WebView (Week 3) is the planned way to provide cookies.
 
 Also fixed: `android_env.setup()` could run on two threads at once (one per
 activity instance) and crash while replacing symlinks; it now holds a lock.
+
+## Follow-up: MusicDownloader port and ChaquopyMuzlibAdapter (2026-11-14)
+The app now follows the ports-and-adapters structure (see `port-ui.png`):
+
+| Package | Role | Knows about |
+|---|---|---|
+| `core` | **Port**: `MusicDownloader` (search, download, prepare), `SearchResult`, `DownloadListener`, `Stage`, `DownloadSummary`, `MuzlibException` (kind: library / service / unexpected) | plain Java only |
+| `python` | **Driven adapter**: `ChaquopyMuzlibAdapter` + `muzlib_bridge.py` over the muzlib core API | Chaquopy, Python |
+| `ui` | **Driving adapter**: `MainActivity` (search form, result list, progress) | the port only |
+| `MuzlibApplication` | **Composition root**: picks the adapter, one per process | everything |
+
+- The port is synchronous; callers choose the thread (an executor now, WorkManager next).
+- Python returns errors as data (`{"error": kind, "message": ...}`) instead of raising,
+  so Java never parses Python exception text.
+- `ArchitectureTest` (JVM unit test) enforces the dependency rules by scanning imports:
+  `core` may not import Android/Chaquopy/adapters, `ui` may not import Chaquopy or `python`.
+  Verified it fails when a forbidden import is added.
