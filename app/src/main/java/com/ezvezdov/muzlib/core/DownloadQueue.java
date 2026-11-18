@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
+import java.util.function.LongSupplier;
 
 /**
  * Downloads songs one after another. An album or artist is added as its tracks (listed
@@ -40,22 +41,39 @@ public final class DownloadQueue {
      *
      * @param completed      tracks finished so far (downloaded, skipped or failed)
      * @param total          tracks in the download; 0 until known
-     * @param trackFraction  progress of the current track, 0..1
+     * @param step           the current track's step while downloading, or null
+     * @param stepPercent    for {@link SongProgress.Step#DOWNLOADING}, how much of the audio
+     *                       has arrived (0..100), or -1 if unknown
+     * @param stepStartedAt  when the current step started (the queue's clock, milliseconds)
+     * @param stepExpectedMillis how long the current step is expected to take
      * @param currentTrack   the track being downloaded, or ""
      * @param lastDownloaded where the last downloaded track was saved (file path or content
      *                       URI), or null
      * @param failures       "track: reason" for every failed track
      * @param error          why the whole download failed, or null
      * @param source         the id of the album or artist this song was added with, or null
+     * @param retrying       the service couldn't be reached; the download is tried again soon
      */
     public record Item(long id, SearchResult result, AudioFormat format, State state, int completed, int total,
-                       float trackFraction, String currentTrack, String lastDownloaded, List<String> failures,
-                       String error, boolean cancelRequested, String source) {
+                       SongProgress.Step step, int stepPercent, long stepStartedAt, long stepExpectedMillis,
+                       String currentTrack, String lastDownloaded, List<String> failures,
+                       String error, boolean cancelRequested, String source, boolean retrying) {
 
-        /** Overall progress, 0..100. */
-        public int percent() {
+        /** How far into its current track the download is at {@code now}, 0..1 (estimated, see {@link SongProgress}). */
+        public float trackFraction(long now) {
+            if (state != State.DOWNLOADING || step == null) {
+                return 0;
+            }
+            return SongProgress.fraction(step, stepPercent, now - stepStartedAt, stepExpectedMillis);
+        }
+
+        /** Overall progress of this item at {@code now}, 0..100. */
+        public int percent(long now) {
             int shown = Math.max(total, completed);
-            return shown > 0 ? (int) Math.min(100, (completed + trackFraction) * 100 / shown) : 0;
+            if (state == State.DOWNLOADING && shown == 0) {
+                shown = 1; // a song, before the engine says how many tracks it has
+            }
+            return shown > 0 ? (int) Math.min(100, (completed + trackFraction(now)) * 100 / shown) : 0;
         }
     }
 
@@ -71,8 +89,8 @@ public final class DownloadQueue {
     public record Progress(int total, int finished, int done, int failed, int percent) {
     }
 
-    /** Sums up a queue snapshot. */
-    public static Progress progress(List<Item> items) {
+    /** Sums up a queue snapshot at {@code now} (the queue's {@link #now() clock}). */
+    public static Progress progress(List<Item> items, long now) {
         int total = 0;
         int finished = 0;
         int done = 0;
@@ -91,7 +109,7 @@ public final class DownloadQueue {
                     failed++;
                 }
             } else if (item.state() == State.DOWNLOADING) {
-                running += item.trackFraction();
+                running += item.trackFraction(now);
             }
         }
         int percent = total > 0 ? (int) Math.min(100, (finished + running) * 100 / total) : 0;
@@ -106,6 +124,13 @@ public final class DownloadQueue {
     private final MusicDownloader downloader;
     private final Executor worker;
     private final Executor lister;
+    private final LongSupplier clock;
+    private final SongProgress songProgress = new SongProgress();
+    /**
+     * Pauses before trying a download again when the service couldn't be reached (e.g. the
+     * phone lost its connection for a moment), so one outage doesn't fail the whole queue.
+     */
+    private long[] retryDelaysMillis = {5_000, 15_000, 30_000};
     private final List<Entry> entries = new ArrayList<>();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private long nextId = 1;
@@ -116,9 +141,24 @@ public final class DownloadQueue {
      * @param lister lists the tracks of added albums and artists, off the main thread
      */
     public DownloadQueue(MusicDownloader downloader, Executor worker, Executor lister) {
+        this(downloader, worker, lister, System::currentTimeMillis);
+    }
+
+    /** @param clock milliseconds, for progress estimates; replaceable in tests */
+    public DownloadQueue(MusicDownloader downloader, Executor worker, Executor lister, LongSupplier clock) {
         this.downloader = downloader;
         this.worker = worker;
         this.lister = lister;
+        this.clock = clock;
+    }
+
+    /**
+     * The clock the queue's progress estimates use. While something downloads, UIs redraw
+     * with {@link #progress(List, long)} at {@code now()} every so often, since the
+     * estimate moves without the queue changing.
+     */
+    public long now() {
+        return clock.getAsLong();
     }
 
     /**
@@ -192,8 +232,8 @@ public final class DownloadQueue {
     }
 
     /**
-     * Removes a waiting, finished or still-listing item, or asks the running one to stop (it stops after
-     * its current track and then shows as cancelled).
+     * Removes a waiting, finished or still-listing item, or asks the running one to stop (it
+     * stops at the engine's next progress report and then shows as cancelled).
      */
     public void remove(long id) {
         synchronized (this) {
@@ -272,23 +312,45 @@ public final class DownloadQueue {
             if (entry.state == State.QUEUED) {
                 working = true;
                 entry.state = State.DOWNLOADING;
+                entry.enter(SongProgress.Step.PREPARING, now());
+                entry.stepExpected = songProgress.expectedMillis(SongProgress.Step.PREPARING);
                 worker.execute(() -> run(entry));
                 return;
             }
         }
     }
 
+    /** For tests: how long to wait before each retry after a connection problem. */
+    void setRetryDelays(long... millis) {
+        retryDelaysMillis = millis;
+    }
+
     private void run(Entry entry) {
         DownloadSummary summary = null;
         String error = null;
-        try {
-            summary = downloader.download(entry.result, entry.format, new EntryListener(entry));
-        } catch (MuzlibException e) {
-            error = e.getMessage();
-        } catch (RuntimeException e) {
-            error = String.valueOf(e);
+        for (int attempt = 0; ; attempt++) {
+            try {
+                summary = downloader.download(entry.result, entry.format, new EntryListener(entry));
+                break;
+            } catch (MuzlibException e) {
+                error = e.getMessage();
+                if (e.getKind() != MuzlibException.Kind.SERVICE || attempt >= retryDelaysMillis.length
+                        || !waitToRetry(entry, retryDelaysMillis[attempt])) {
+                    break;
+                }
+                error = null;
+            } catch (RuntimeException e) {
+                error = String.valueOf(e);
+                break;
+            }
+        }
+        if (summary == null && entry.cancelRequested) {
+            // Stopped while waiting to retry
+            summary = new DownloadSummary(0, 0, 0, true);
+            error = null;
         }
         synchronized (this) {
+            entry.retrying = false;
             entry.error = error;
             if (error != null) {
                 entry.state = State.FAILED;
@@ -299,12 +361,41 @@ public final class DownloadQueue {
             } else {
                 entry.state = State.DONE;
             }
-            entry.trackFraction = 0;
+            entry.step = null;
+            entry.stepPercent = -1;
             entry.currentTrack = "";
             working = false;
             startNextLocked();
         }
         changed();
+    }
+
+    /** Waits before a retry, showing it; false if the download was stopped meanwhile. */
+    private boolean waitToRetry(Entry entry, long delayMillis) {
+        synchronized (this) {
+            entry.retrying = true;
+            entry.step = null;
+        }
+        changed();
+        // Real time, not the (replaceable) progress clock
+        long end = System.nanoTime() + delayMillis * 1_000_000;
+        try {
+            while (!entry.cancelRequested && System.nanoTime() < end) {
+                Thread.sleep(Math.min(250, Math.max(1, (end - System.nanoTime()) / 1_000_000)));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        synchronized (this) {
+            entry.retrying = false;
+            if (!entry.cancelRequested) {
+                entry.enter(SongProgress.Step.PREPARING, now());
+                entry.stepExpected = songProgress.expectedMillis(SongProgress.Step.PREPARING);
+            }
+        }
+        changed();
+        return !entry.cancelRequested;
     }
 
     private void changed() {
@@ -326,13 +417,16 @@ public final class DownloadQueue {
         State state = State.QUEUED;
         int completed;
         int total;
-        float trackFraction;
-        int trackPercent = -1;
+        SongProgress.Step step;
+        int stepPercent = -1;
+        long stepStartedAt;
+        long stepExpected;
         String currentTrack = "";
         String lastDownloaded;
         final List<String> failures = new ArrayList<>();
         String error;
         volatile boolean cancelRequested;
+        boolean retrying;
 
         Entry(long id, SearchResult result, AudioFormat format, String source) {
             this.id = id;
@@ -342,8 +436,14 @@ public final class DownloadQueue {
         }
 
         Item snapshot() {
-            return new Item(id, result, format, state, completed, total, trackFraction, currentTrack,
-                    lastDownloaded, List.copyOf(failures), error, cancelRequested, source);
+            return new Item(id, result, format, state, completed, total, step, stepPercent, stepStartedAt, stepExpected,
+                    currentTrack, lastDownloaded, List.copyOf(failures), error, cancelRequested, source, retrying);
+        }
+
+        void enter(SongProgress.Step next, long now) {
+            step = next;
+            stepPercent = -1;
+            stepStartedAt = now;
         }
     }
 
@@ -360,30 +460,43 @@ public final class DownloadQueue {
             return entry.cancelRequested;
         }
 
+        /** Moves to a later step, learning how long the one it leaves took. */
+        private void step(SongProgress.Step next) {
+            long now = now();
+            if (entry.step != null) {
+                songProgress.learn(entry.step, now - entry.stepStartedAt);
+            }
+            entry.enter(next, now);
+            entry.stepExpected = songProgress.expectedMillis(next);
+        }
+
         @Override
         public void onTrackStarted(String title, int index, int total) {
             synchronized (DownloadQueue.this) {
                 entry.total = total;
                 entry.currentTrack = title;
-                entry.trackFraction = 0;
-                entry.trackPercent = -1;
+                // The track's metadata and lyrics are fetched by now; yt-dlp looks for the audio
+                step(SongProgress.Step.FINDING_AUDIO);
             }
             changed();
         }
 
         @Override
         public void onProgress(Stage stage, long downloadedBytes, long totalBytes) {
-            if (stage != Stage.DOWNLOADING || totalBytes <= 0) {
-                return;
-            }
-            int percent = (int) Math.min(100, downloadedBytes * 100 / totalBytes);
+            SongProgress.Step next = SongProgress.Step.of(stage);
+            int percent = stage == Stage.DOWNLOADING && totalBytes > 0
+                    ? (int) Math.min(100, downloadedBytes * 100 / totalBytes) : -1;
             synchronized (DownloadQueue.this) {
-                // yt-dlp reports many times a second; only tell listeners when the number changes
-                if (percent == entry.trackPercent) {
+                if (entry.step != null && next.ordinal() < entry.step.ordinal()) {
+                    return; // steps only go forward
+                }
+                if (next != entry.step) {
+                    step(next);
+                } else if (percent == entry.stepPercent) {
+                    // yt-dlp reports many times a second; only tell listeners when the number changes
                     return;
                 }
-                entry.trackPercent = percent;
-                entry.trackFraction = percent / 100f;
+                entry.stepPercent = percent;
             }
             changed();
         }
@@ -416,8 +529,8 @@ public final class DownloadQueue {
 
         private void advance() {
             entry.completed++;
-            entry.trackFraction = 0;
-            entry.trackPercent = -1;
+            // The next track (of a download with several) starts over
+            step(SongProgress.Step.PREPARING);
         }
     }
 }

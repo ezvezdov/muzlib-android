@@ -26,7 +26,17 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- "Share" a song, album or artist link from YouTube Music, a browser, a chat… -->
+        </activity>
+
+        <!-- "Share" a song, album or artist link from YouTube Music, a browser, a chat…
+             Invisible: passes the text on to MainActivity (see ShareActivity) -->
+        <activity
+            android:name=".ui.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
 

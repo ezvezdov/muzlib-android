@@ -19,6 +19,17 @@
         <item name="shapeAppearance">@style/ShapeAppearance.Material3.Corner.Full</item>
     </style>
 
+    <!-- Download progress: thick enough to see at a glance, with rounded ends and a gap
+         before the track (Material 3 Expressive, without the wave) -->
+    <style name="Muzlib.QueueProgress" parent="Widget.Material3Expressive.LinearProgressIndicator">
+        <item name="android:max">100</item>
+        <item name="indicatorColor">?attr/colorPrimary</item>
+        <item name="trackColor">?attr/colorSecondaryContainer</item>
+        <item name="trackCornerRadius">50%</item>
+        <item name="indicatorTrackGapSize">4dp</item>
+        <item name="waveAmplitude">0dp</item>
+    </style>
+
     <!-- Settings-style group: rounded container with rows inside (Android 16 Settings) -->
     <style name="Muzlib.SettingsGroup" parent="">
         <item name="android:layout_width">match_parent</item>

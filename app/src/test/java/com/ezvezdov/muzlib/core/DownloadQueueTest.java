@@ -40,6 +40,8 @@ public class DownloadQueueTest {
             return new DownloadSummary(1, 0, 0, false);
         };
         MuzlibException failure;
+        /** How many downloads throw {@link #failure}; negative for all of them. */
+        int failuresLeft = -1;
         final java.util.Map<String, List<SearchResult>> albums = new java.util.HashMap<>();
         MuzlibException listFailure;
 
@@ -74,7 +76,8 @@ public class DownloadQueueTest {
         public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
                 throws MuzlibException {
             downloaded.add(result.name());
-            if (failure != null) {
+            if (failure != null && failuresLeft != 0) {
+                failuresLeft--;
                 throw failure;
             }
             return script.apply(result, listener);
@@ -84,6 +87,7 @@ public class DownloadQueueTest {
     private FakeEngine engine;
     private StepExecutor worker;
     private StepExecutor lister;
+    private long now = 1_000_000;
     private DownloadQueue queue;
     private final List<List<DownloadQueue.Item>> updates = new ArrayList<>();
 
@@ -96,7 +100,7 @@ public class DownloadQueueTest {
         engine = new FakeEngine();
         worker = new StepExecutor();
         lister = new StepExecutor();
-        queue = new DownloadQueue(engine, worker, lister);
+        queue = new DownloadQueue(engine, worker, lister, () -> now);
         queue.addListener(updates::add);
     }
 
@@ -194,13 +198,14 @@ public class DownloadQueueTest {
         assertEquals(DownloadQueue.State.FAILED, item.state());
         assertEquals(List.of("t2: HTTP 403"), item.failures());
         assertNull(item.error());
-        assertEquals(100, item.percent());
+        assertEquals(100, item.percent(now));
         assertEquals(DownloadQueue.State.DOWNLOADING, state(second));
     }
 
     @Test
     public void anEngineErrorFailsTheItem() {
         engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "No connection");
+        queue.setRetryDelays(); // fail straight away
         long first = queue.add(song("A"), AudioFormat.OPUS);
 
         worker.runNext();
@@ -210,13 +215,76 @@ public class DownloadQueueTest {
     }
 
     @Test
+    public void progressMovesThroughEveryStepOfATrack() {
+        List<Float> fractions = new ArrayList<>();
+        List<SongProgress.Step> steps = new ArrayList<>();
+        engine.script = (result, listener) -> {
+            DownloadQueue.Item item = queue.items().get(0);
+            steps.add(item.step());
+            fractions.add(item.trackFraction(now));
+            listener.onTrackStarted("t1", 1, 1);
+            steps.add(queue.items().get(0).step());
+            fractions.add(queue.items().get(0).trackFraction(now));
+            listener.onProgress(Stage.DOWNLOADING, 500, 1000);
+            item = queue.items().get(0);
+            steps.add(item.step());
+            assertEquals(50, item.stepPercent());
+            fractions.add(item.trackFraction(now));
+            listener.onProgress(Stage.CONVERTING, -1, -1);
+            steps.add(queue.items().get(0).step());
+            listener.onProgress(Stage.DOWNLOADING, 1000, 1000); // late byte report: steps only go forward
+            steps.add(queue.items().get(0).step());
+            return new DownloadSummary(1, 0, 0, false);
+        };
+        queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+
+        assertEquals(List.of(SongProgress.Step.PREPARING, SongProgress.Step.FINDING_AUDIO,
+                SongProgress.Step.DOWNLOADING, SongProgress.Step.CONVERTING, SongProgress.Step.CONVERTING), steps);
+        assertEquals(0f, fractions.get(0), 0.001f);
+        assertEquals(0.08f, fractions.get(1), 0.001f);
+        assertEquals(0.84f, fractions.get(2), 0.001f);
+        assertNull(queue.items().get(0).step());
+    }
+
+    @Test
+    public void silentStepsMoveWithTimeAndTheEstimateLearns() {
+        engine.script = (result, listener) -> {
+            listener.onTrackStarted("t1", 1, 1);
+            long expected = queue.items().get(0).stepExpectedMillis();
+            now += expected / 2;
+            // Half the expected time into finding the audio: half way through that step
+            assertEquals(0.08f + 0.72f / 2, queue.items().get(0).trackFraction(now), 0.001f);
+            now += expected * 10;
+            // Much longer than expected: held just short of the step's end
+            assertEquals(0.08f + 0.72f * SongProgress.MAX_ESTIMATE, queue.items().get(0).trackFraction(now), 0.001f);
+            listener.onProgress(Stage.DOWNLOADING, 0, 1000);
+            return new DownloadSummary(1, 0, 0, false);
+        };
+        queue.add(song("A"), AudioFormat.OPUS);
+        long before = new SongProgress().expectedMillis(SongProgress.Step.FINDING_AUDIO);
+
+        worker.runNext();
+
+        queue.add(song("B"), AudioFormat.OPUS);
+        engine.script = (result, listener) -> {
+            listener.onTrackStarted("t2", 1, 1);
+            // The first song took 10.5x the default: the next one expects longer
+            assertTrue(queue.items().get(1).stepExpectedMillis() > before);
+            return new DownloadSummary(1, 0, 0, false);
+        };
+        worker.runNext();
+    }
+
+    @Test
     public void progressIsReportedOncePerPercent() {
         engine.script = (result, listener) -> {
             listener.onTrackStarted("t1", 1, 2);
             listener.onProgress(Stage.DOWNLOADING, 500, 1000);
             listener.onProgress(Stage.DOWNLOADING, 501, 1000); // still 50 %
-            listener.onProgress(Stage.CONVERTING, -1, -1);     // not a byte count
-            assertEquals(25, queue.items().get(0).percent());
+            listener.onProgress(Stage.CONVERTING, -1, -1);
+            listener.onProgress(Stage.CONVERTING, -1, -1);     // nothing new
             return new DownloadSummary(1, 0, 0, false);
         };
         queue.add(song("A"), AudioFormat.OPUS);
@@ -224,8 +292,8 @@ public class DownloadQueueTest {
 
         worker.runNext();
 
-        // track started, 50 %, finished
-        assertEquals(before + 3, updates.size());
+        // track started, 50 %, converting, finished
+        assertEquals(before + 4, updates.size());
     }
 
     @Test
@@ -338,11 +406,48 @@ public class DownloadQueueTest {
         lister.runNext();
         worker.runNext(); // A done
 
-        DownloadQueue.Progress progress = DownloadQueue.progress(queue.items());
+        DownloadQueue.Progress progress = DownloadQueue.progress(queue.items(), now);
 
         assertEquals(3, progress.total());
         assertEquals(1, progress.finished());
         assertEquals(1, progress.done());
         assertEquals(33, progress.percent());
+    }
+
+    @Test
+    public void aConnectionProblemIsRetriedBeforeTheSongFails() {
+        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "Failed to resolve music.youtube.com");
+        engine.failuresLeft = 2;
+        queue.setRetryDelays(0, 0);
+        long id = queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+
+        assertEquals(List.of("A", "A", "A"), engine.downloaded);
+        assertEquals(DownloadQueue.State.DONE, state(id));
+    }
+
+    @Test
+    public void aConnectionProblemFailsAfterTheLastRetry() {
+        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "No connection");
+        queue.setRetryDelays(0);
+        long id = queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+
+        assertEquals(List.of("A", "A"), engine.downloaded);
+        assertEquals(DownloadQueue.State.FAILED, state(id));
+        assertEquals("No connection", queue.item(id).orElseThrow().error());
+    }
+
+    @Test
+    public void otherErrorsAreNotRetried() {
+        engine.failure = new MuzlibException(MuzlibException.Kind.LIBRARY, "Disk full");
+        queue.setRetryDelays(0, 0);
+        queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+
+        assertEquals(List.of("A"), engine.downloaded);
     }
 }

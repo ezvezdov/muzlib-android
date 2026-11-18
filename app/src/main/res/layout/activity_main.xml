@@ -295,17 +295,35 @@
                     app:icon="@drawable/ic_close" />
             </LinearLayout>
 
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/download_progress"
+            <!-- The whole queue's progress: a thick wavy indicator (Material 3 Expressive)
+                 with the percentage next to it -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="16dp"
-                android:layout_marginBottom="12dp"
-                android:max="100"
-                app:indicatorColor="?attr/colorPrimary"
-                app:trackColor="?attr/colorSurfaceContainerHighest"
-                app:trackCornerRadius="2dp"
-                app:trackThickness="4dp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="12dp">
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/download_progress"
+                    style="@style/Muzlib.QueueProgress"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    app:trackThickness="8dp" />
+
+                <TextView
+                    android:id="@+id/download_percent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:minEms="2"
+                    android:gravity="end"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="?attr/colorPrimary" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- The rest shows when the sheet is dragged up (faded in as it opens) -->

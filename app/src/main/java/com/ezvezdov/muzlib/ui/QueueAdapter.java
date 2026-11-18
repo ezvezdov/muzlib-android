@@ -15,8 +15,8 @@ import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.DownloadQueue;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.google.android.material.imageview.ShapeableImageView;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.shape.ShapeAppearanceModel;
 
 import java.util.function.Consumer;
@@ -77,13 +77,28 @@ final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Ho
                 if (item.cancelRequested()) {
                     return context.getString(R.string.cancelling);
                 }
-                if (item.total() > 1) {
-                    // A download of several tracks (from an older queue item): name the current one
-                    return item.currentTrack().isEmpty() ? context.getString(R.string.retrieving) : item.currentTrack();
+                if (item.retrying()) {
+                    return context.getString(R.string.queue_retrying);
                 }
-                int percent = Math.round(item.trackFraction() * 100);
-                return percent > 0 ? context.getString(R.string.queue_downloading_percent, percent)
-                        : context.getString(R.string.queue_downloading);
+                if (item.step() == null) {
+                    return context.getString(R.string.queue_preparing);
+                }
+                switch (item.step()) {
+                    case FINDING_AUDIO:
+                        return context.getString(R.string.queue_finding_audio);
+                    case DOWNLOADING:
+                        return item.stepPercent() >= 0
+                                ? context.getString(R.string.queue_downloading_percent, item.stepPercent())
+                                : context.getString(R.string.queue_downloading);
+                    case CONVERTING:
+                        return context.getString(R.string.queue_converting);
+                    case TAGGING:
+                        return context.getString(R.string.queue_tagging);
+                    case SAVING:
+                        return context.getString(R.string.queue_saving);
+                    default:
+                        return context.getString(R.string.queue_preparing);
+                }
             case DONE:
                 return context.getString(R.string.done);
             case FAILED:
@@ -99,7 +114,6 @@ final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Ho
         private final ShapeableImageView cover;
         private final TextView title;
         private final TextView status;
-        private final LinearProgressIndicator progress;
         private final MaterialButton action;
         private String coverUrl;
 
@@ -108,7 +122,6 @@ final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Ho
             cover = view.findViewById(R.id.queue_cover);
             title = view.findViewById(R.id.queue_title);
             status = view.findViewById(R.id.queue_status);
-            progress = view.findViewById(R.id.queue_progress);
             action = view.findViewById(R.id.queue_action);
         }
 
@@ -116,14 +129,11 @@ final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Ho
             Context context = itemView.getContext();
             String name = item.result().name();
             title.setText(name);
-            String line = status(context, item);
-            // Albums and artists are queued as single songs, so a count only helps for longer downloads
-            if (item.state() == DownloadQueue.State.DOWNLOADING && item.total() > 1 && !item.cancelRequested()) {
-                String count = context.getString(R.string.track_count,
-                        Math.min(item.completed() + 1, item.total()), item.total());
-                line = item.currentTrack().isEmpty() ? count : context.getString(R.string.queue_track, count, line);
-            }
-            status.setText(line);
+            status.setText(status(context, item));
+            // The running song stands out by its coloured step text ("Downloading… 45%")
+            boolean active = item.state() == DownloadQueue.State.DOWNLOADING || item.state() == DownloadQueue.State.ADDING;
+            status.setTextColor(MaterialColors.getColor(status, active
+                    ? androidx.appcompat.R.attr.colorPrimary : com.google.android.material.R.attr.colorOnSurfaceVariant));
 
             // Progress updates rebind the row many times; only reload the cover when it changes
             String url = item.result().thumbnailUrl();
@@ -138,22 +148,6 @@ final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Ho
                         cover.setImageBitmap(bitmap);
                     }
                 });
-            }
-
-            boolean downloading = item.state() == DownloadQueue.State.DOWNLOADING;
-            boolean adding = item.state() == DownloadQueue.State.ADDING;
-            progress.setVisibility(downloading || adding ? View.VISIBLE : View.GONE);
-            if (downloading || adding) {
-                boolean known = downloading && item.total() > 0 && item.trackFraction() > 0;
-                if (progress.isIndeterminate() != !known) {
-                    // Switching mode needs the indicator hidden first
-                    progress.setVisibility(View.INVISIBLE);
-                    progress.setIndeterminate(!known);
-                    progress.setVisibility(View.VISIBLE);
-                }
-                if (known) {
-                    progress.setProgressCompat(item.percent(), true);
-                }
             }
 
             action.setVisibility(View.VISIBLE);

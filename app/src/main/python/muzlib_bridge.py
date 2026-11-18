@@ -291,9 +291,15 @@ class Bridge:
                     break
                 name = f"{track_info['track_artists_str']} - {track_info['track_name']}"
                 callbacks.trackStarted(name, index, total)
+                if callbacks.isCancelled():  # stopped while the track's metadata was fetched
+                    counts["cancelled"] = True
+                    break
                 try:
                     path = ml.download_track(track_info)
                 except DownloadError as e:
+                    if callbacks.isCancelled():  # stopped part-way (see _on_progress)
+                        counts["cancelled"] = True
+                        break
                     counts["failed"] += 1
                     callbacks.trackFailed(name, str(e.__cause__ or e))
                     continue
@@ -313,6 +319,10 @@ class Bridge:
             self._callbacks = None
 
     def _on_progress(self, event):
+        if self._callbacks is not None and self._callbacks.isCancelled():
+            # Stops the track part-way: yt-dlp aborts the download, muzlib skips the rest
+            from yt_dlp.utils import DownloadCancelled
+            raise DownloadCancelled("Stopped")
         if self._callbacks is not None:
             self._callbacks.progress(event.stage.name,
                                      -1 if event.downloaded_bytes is None else event.downloaded_bytes,

@@ -34,15 +34,26 @@
     <!-- Download card -->
     <string name="retrieving">Getting track list…</string>
     <string name="track_count">%1$d of %2$d</string>
-    <string name="cancelling">Stopping after this track…</string>
+    <string name="cancelling">Stopping…</string>
     <string name="done">Added to your library</string>
     <string name="done_with_failures">Done, %1$d failed</string>
     <string name="cancelled">Download stopped</string>
     <string name="download_failed">Download failed</string>
     <string name="cancel_download">Stop download</string>
     <string name="queue_title">Download queue</string>
+    <string name="open_music_folder">Open music folder</string>
+    <string name="folder_in_app_storage">Your music is in Muzlib’s own storage, which file managers can’t open. Choose a folder to see it there.</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="no_file_manager">No app can open folders</string>
     <string name="queue_adding">Getting tracks…</string>
+    <string name="queue_preparing">Preparing…</string>
+    <string name="queue_retrying">No connection, trying again…</string>
+    <string name="queue_finding_audio">Finding audio…</string>
+    <string name="queue_converting">Converting…</string>
+    <string name="queue_tagging">Adding tags and lyrics…</string>
+    <string name="queue_saving">Saving…</string>
     <string name="queue_downloading">Downloading…</string>
+    <string name="percent">%1$d%%</string>
     <string name="queue_downloading_percent">Downloading… %1$d%%</string>
     <string name="queue_all_done">All added to your library</string>
     <string name="queue_done_failed">%1$d added, %2$d failed</string>

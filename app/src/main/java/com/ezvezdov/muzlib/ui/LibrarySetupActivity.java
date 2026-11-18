@@ -165,8 +165,13 @@ public class LibrarySetupActivity extends AppCompatActivity {
     private void done() {
         if (!fromSettings) {
             // Pass on a link shared before the library was set up
-            startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_SHARED_TEXT,
-                    getIntent().getStringExtra(MainActivity.EXTRA_SHARED_TEXT)));
+            Intent main = new Intent(this, MainActivity.class);
+            Intent shared = getIntent();
+            if (shared.getStringExtra(MainActivity.EXTRA_SHARED_TEXT) != null) {
+                main.setAction(MainActivity.ACTION_SHARED_TEXT).setData(shared.getData())
+                        .putExtra(MainActivity.EXTRA_SHARED_TEXT, shared.getStringExtra(MainActivity.EXTRA_SHARED_TEXT));
+            }
+            startActivity(main);
         }
         finish();
     }

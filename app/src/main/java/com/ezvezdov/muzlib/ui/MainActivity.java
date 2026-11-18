@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.Log;
@@ -70,8 +71,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "Muzlib";
-    /** Shared text kept across the first-run setup screen. */
+    /** Text shared from another app, passed on by {@link ShareActivity} or the setup screen. */
     static final String EXTRA_SHARED_TEXT = "shared_text";
+    static final String ACTION_SHARED_TEXT = "com.ezvezdov.muzlib.action.SHARED_TEXT";
 
     /** Searching stays possible while a download runs, so each has its own thread. */
     private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
@@ -91,6 +93,9 @@ public class MainActivity extends AppCompatActivity {
     /** Incremented by every search; results of older searches are ignored. */
     private int searchOperation;
     private boolean hasSearched;
+    /** The share last handled (its data URI), so a restored screen doesn't repeat it. */
+    private String handledShare;
+    private static final String STATE_HANDLED_SHARE = "handled_share";
     /** True while the app itself sets the search field's text (not the user pasting). */
     private boolean settingQuery;
 
@@ -118,6 +123,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView cardSubtitle;
     private TextView cardCount;
     private LinearProgressIndicator cardProgress;
+    private TextView cardPercent;
     private Button cardPlay;
     private Button cardAction;
 
@@ -131,7 +137,7 @@ public class MainActivity extends AppCompatActivity {
             Intent setup = new Intent(this, LibrarySetupActivity.class);
             String shared = sharedText(getIntent());
             if (shared != null) {
-                setup.putExtra(EXTRA_SHARED_TEXT, shared);
+                setup.setData(getIntent().getData()).putExtra(EXTRA_SHARED_TEXT, shared);
             }
             startActivity(setup);
             finish();
@@ -151,6 +157,10 @@ public class MainActivity extends AppCompatActivity {
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_settings) {
                 startActivity(new Intent(this, SettingsActivity.class));
+                return true;
+            }
+            if (item.getItemId() == R.id.action_open_folder) {
+                openMusicFolder();
                 return true;
             }
             return false;
@@ -195,11 +205,19 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        // Not after a rotation (already handled), nor when reopened from Recents with the old intent
-        if (savedInstanceState == null
-                && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+        if (savedInstanceState != null) {
+            handledShare = savedInstanceState.getString(STATE_HANDLED_SHARE);
+        }
+        // Not when reopened from Recents with an old intent
+        if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             handleSharedText(getIntent());
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_HANDLED_SHARE, handledShare);
     }
 
     /** Sharing again while the app is open (it runs as a single task) comes here. */
@@ -212,11 +230,8 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** The text another app shared with us (share sheet), or that the setup screen passed on. */
+    /** The text another app shared with us, as passed on by {@link ShareActivity} or the setup screen. */
     private static String sharedText(Intent intent) {
-        if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            return intent.getStringExtra(Intent.EXTRA_TEXT);
-        }
         return intent.getStringExtra(EXTRA_SHARED_TEXT);
     }
 
@@ -226,9 +241,13 @@ public class MainActivity extends AppCompatActivity {
      */
     private void handleSharedText(Intent intent) {
         String text = sharedText(intent);
-        if (text == null || text.isBlank() || engineFailed) {
+        // Every share has its own data URI; a restored screen (rotation, the process
+        // stopped in the background) must not handle the same share twice
+        String share = intent.getDataString() != null ? intent.getDataString() : text;
+        if (text == null || text.isBlank() || engineFailed || share.equals(handledShare)) {
             return;
         }
+        handledShare = share;
         Optional<String> link = Links.find(text);
         setQuery(link.orElse(text.trim()));
         if (link.isPresent()) {
@@ -270,6 +289,7 @@ public class MainActivity extends AppCompatActivity {
         cardSubtitle = findViewById(R.id.download_subtitle);
         cardCount = findViewById(R.id.download_count);
         cardProgress = findViewById(R.id.download_progress);
+        cardPercent = findViewById(R.id.download_percent);
         cardPlay = findViewById(R.id.download_play);
         cardAction = findViewById(R.id.download_action);
     }
@@ -573,7 +593,16 @@ public class MainActivity extends AppCompatActivity {
 
         sheet = BottomSheetBehavior.from(queueSheet);
         sheet.setState(BottomSheetBehavior.STATE_HIDDEN);
-        // Back closes the open queue first, like other sheets
+        // Back leaves the app without closing this screen, so the search and its results are
+        // still there when coming back (Android only does this by itself when the screen was
+        // opened from the launcher, not e.g. after the first-run setup or a share)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                moveTaskToBack(true);
+            }
+        });
+        // Back closes the open queue first, like other sheets (added later, so it goes first)
         OnBackPressedCallback closeQueue = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
@@ -637,6 +666,19 @@ public class MainActivity extends AppCompatActivity {
         updateListPadding();
     }
 
+    private static final long PROGRESS_TICK_MILLIS = 500;
+
+    /** Redraws the bar's estimated progress while a song downloads. */
+    private final Runnable progressTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (focused != null && focused.state() == DownloadQueue.State.DOWNLOADING && !isDestroyed()) {
+                showFocused(focused, DownloadQueue.progress(queueItems, queue.now()));
+                root.postDelayed(this, PROGRESS_TICK_MILLIS);
+            }
+        }
+    };
+
     /** Called by the queue, on whichever thread changed it. */
     private void onQueueChanged(List<DownloadQueue.Item> items) {
         ui(() -> {
@@ -680,7 +722,12 @@ public class MainActivity extends AppCompatActivity {
         if (focus == null) {
             focus = next != null ? next : items.get(items.size() - 1);
         }
-        showFocused(focus, DownloadQueue.progress(items));
+        showFocused(focus, DownloadQueue.progress(items, queue.now()));
+        // The estimate moves while a song downloads, without the queue changing
+        root.removeCallbacks(progressTicker);
+        if (focus.state() == DownloadQueue.State.DOWNLOADING) {
+            root.postDelayed(progressTicker, PROGRESS_TICK_MILLIS);
+        }
         queueClear.setEnabled(anyFinished);
     }
 
@@ -693,20 +740,23 @@ public class MainActivity extends AppCompatActivity {
         focused = item;
         boolean allFinished = progress.total() > 0 && progress.finished() == progress.total()
                 && item.state().finished();
-        cardTitle.setText(item.result().name());
+        // Redrawn twice a second while downloading: only touch what changed
+        setText(cardTitle, item.result().name());
         if (item.state() == DownloadQueue.State.DOWNLOADING && !item.cancelRequested()
                 && !item.result().artists().isEmpty()) {
-            cardSubtitle.setText(item.result().artists());
+            // "Daft Punk · Finding audio…": the song's real step, not an estimate
+            setText(cardSubtitle, getString(R.string.queue_track, item.result().artists(),
+                    QueueAdapter.status(this, item)));
         } else if (allFinished) {
-            cardSubtitle.setText(progress.failed() > 0
+            setText(cardSubtitle, progress.failed() > 0
                     ? getString(R.string.queue_done_failed, progress.done(), progress.failed())
                     : getString(R.string.queue_all_done));
         } else {
-            cardSubtitle.setText(QueueAdapter.status(this, item));
+            setText(cardSubtitle, QueueAdapter.status(this, item));
         }
 
         // Songs finished of songs queued, like "3 of 12"
-        cardCount.setText(progress.total() > 0
+        setText(cardCount, progress.total() > 0
                 ? getString(R.string.track_count, progress.finished(), progress.total()) : "");
         cardCount.setContentDescription(progress.total() > 0
                 ? getString(R.string.queue_count_description, progress.finished(), progress.total()) : null);
@@ -718,9 +768,11 @@ public class MainActivity extends AppCompatActivity {
         }
         // INVISIBLE rather than GONE keeps the bar's height, so the sheet doesn't jump
         cardProgress.setVisibility(allFinished ? View.INVISIBLE : View.VISIBLE);
-        if (known) {
+        if (known && cardProgress.getProgress() != progress.percent()) {
             cardProgress.setProgressCompat(progress.percent(), true);
         }
+        cardPercent.setVisibility(allFinished ? View.INVISIBLE : View.VISIBLE);
+        setText(cardPercent, known ? getString(R.string.percent, progress.percent()) : "");
 
         if (allFinished) {
             cardStateIcon.setImageResource(progress.failed() > 0 ? R.drawable.ic_warning : R.drawable.ic_check);
@@ -743,6 +795,13 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Sets a text only if it differs, so a redraw tick doesn't relayout the bar. */
+    private static void setText(TextView view, CharSequence text) {
+        if (!text.toString().contentEquals(view.getText())) {
+            view.setText(text);
+        }
+    }
+
     /** Why a download failed, with a button to copy it for a bug report. */
     private void showProblem(DownloadQueue.Item item) {
         String title = getString(item.error() != null ? R.string.download_failed : R.string.failed_tracks);
@@ -753,6 +812,27 @@ public class MainActivity extends AppCompatActivity {
                 .setNeutralButton(R.string.copy_error, (d, w) -> ErrorClipboard.copy(this, title, details))
                 .setPositiveButton(R.string.ok, null)
                 .show();
+    }
+
+    /** Shows the music folder in the Files app (or whichever file manager handles folders). */
+    private void openMusicFolder() {
+        Uri tree = ((MuzlibApplication) getApplication()).libraryFolder().tree();
+        if (tree == null) {
+            // App storage (Android/data) is closed to file managers since Android 11
+            snackbar(Snackbar.make(root, R.string.folder_in_app_storage, Snackbar.LENGTH_LONG)
+                    .setAction(R.string.choose_folder, v -> startActivity(new Intent(this, LibrarySetupActivity.class)
+                            .putExtra(LibrarySetupActivity.EXTRA_FROM_SETTINGS, true))));
+            return;
+        }
+        Uri folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        Intent intent = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(folder, DocumentsContract.Document.MIME_TYPE_DIR)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            snackbar(Snackbar.make(root, R.string.no_file_manager, Snackbar.LENGTH_LONG));
+        }
     }
 
     /** Opens a downloaded track (a file path in app storage, or a content URI) in a music player. */
@@ -781,6 +861,7 @@ public class MainActivity extends AppCompatActivity {
         // Downloads go on: the queue belongs to the app, not to this screen
         if (queue != null) {
             queue.removeListener(queueListener);
+            root.removeCallbacks(progressTicker);
         }
         searchWorker.shutdownNow();
         if (thumbnails != null) {
