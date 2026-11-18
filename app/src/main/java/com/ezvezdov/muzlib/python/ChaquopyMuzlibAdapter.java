@@ -96,10 +96,26 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         PyObject response = call("search", type.name(), artist, title == null ? "" : title);
         List<SearchResult> results = new ArrayList<>();
         for (PyObject item : response.callAttr("get", "results").asList()) {
-            results.add(new SearchResult(item(item, "id"), type, item(item, "title"), item(item, "name"),
-                    item(item, "artists"), item(item, "album"), item(item, "thumbnail")));
+            results.add(result(item, type));
         }
         return results;
+    }
+
+    @Override
+    public List<SearchResult> searchAll(String query) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            List<SearchResult> results = new ArrayList<>();
+            for (PyObject item : call("search_all", query).callAttr("get", "results").asList()) {
+                results.add(result(item, SearchType.valueOf(item(item, "type"))));
+            }
+            return results;
+        });
+    }
+
+    private static SearchResult result(PyObject item, SearchType type) {
+        return new SearchResult(item(item, "id"), type, item(item, "title"), item(item, "name"),
+                item(item, "artists"), item(item, "album"), item(item, "thumbnail"));
     }
 
     @Override
@@ -107,8 +123,7 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         return onPythonThread(() -> {
             applyCookies();
             PyObject item = call("resolve_link", link).callAttr("get", "result");
-            return new SearchResult(item(item, "id"), SearchType.valueOf(item(item, "type")), item(item, "title"),
-                    item(item, "name"), item(item, "artists"), item(item, "album"), item(item, "thumbnail"));
+            return result(item, SearchType.valueOf(item(item, "type")));
         });
     }
 

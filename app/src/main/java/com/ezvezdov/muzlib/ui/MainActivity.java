@@ -287,15 +287,22 @@ public class MainActivity extends AppCompatActivity {
 
     // ---- Search ----
 
+    /** The filter chip's type, or null for "All". */
     private SearchType selectedType() {
         int checked = filters.getCheckedChipId();
+        if (checked == R.id.filter_all) {
+            return null;
+        }
         if (checked == R.id.filter_albums) {
             return SearchType.ALBUM;
         }
         if (checked == R.id.filter_artists) {
             return SearchType.ARTIST;
         }
-        return SearchType.SONG;
+        if (checked == R.id.filter_songs) {
+            return SearchType.SONG;
+        }
+        return null;
     }
 
     private String query() {
@@ -331,7 +338,8 @@ public class MainActivity extends AppCompatActivity {
         searchWorker.execute(() -> {
             try {
                 // One free-text field: the whole query goes to muzlib as the search terms
-                List<SearchResult> found = downloader.search(type, query, "");
+                List<SearchResult> found = type == null ? downloader.searchAll(query)
+                        : downloader.search(type, query, "");
                 ui(() -> {
                     if (op == searchOperation) {
                         finishSearch();

@@ -137,28 +137,58 @@ class Bridge:
             raw = ml.search(st, artist_name=artist,
                             album_name=title if st == SearchType.ALBUM else "",
                             song_name=title if st == SearchType.SONG else "")
-            results = []
-            for result in raw:
-                # Read the fields before go_though_search_results rewrites "title"
-                if st == SearchType.ARTIST:
-                    name = artists = result.get("artist", "")
-                    album = ""
-                else:
-                    name, artists = result.get("title", ""), _artist_names(result)
-                    album = (result.get("album") or {}).get("name", "") if st == SearchType.SONG else ""
-                thumbnail = _thumbnail_url(result)
-                display = next(ml.go_though_search_results([result], st))["title"]
-
-                key = f"{st.name}:{len(self._results)}"
-                self._results[key] = (st, result)
-                results.append({"id": key, "title": display, "name": name, "artists": artists,
-                                "album": album, "thumbnail": thumbnail})
-            return {"results": results}
+            return {"results": [self._keep(ml, st, result) for result in raw]}
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:
             # ytmusicapi/network failures aren't typed by muzlib yet
             return _error("service", e)
+
+    def search_all(self, query: str):
+        """Songs, albums and artists in YouTube Music's own order.
+
+        Returns {"results": [{"id", "type", "title", "name", "artists", "album", "thumbnail"}, ...]}
+        or an error dict.
+        """
+        from muzlib.errors import LibraryError, MuzlibError
+
+        try:
+            ml = self._muzlib(_FORMATS[0])
+        except LibraryError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("unexpected", e)
+        if not hasattr(ml, "search_all"):
+            return _error("unexpected", RuntimeError("This muzlib version can't search everything at once"))
+
+        try:
+            results = []
+            for st, result in ml.search_all(query):
+                item = self._keep(ml, st, result)
+                item["type"] = st.name
+                results.append(item)
+            return {"results": results}
+        except MuzlibError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("service", e)
+
+    def _keep(self, ml, st, result: dict) -> dict:
+        """Stores a search result for download() and returns what Java shows of it."""
+        # Read the fields before go_though_search_results rewrites "title"
+        if st.name == "ARTIST":
+            name = artists = result.get("artist", "")
+            album = ""
+        else:
+            name, artists = result.get("title", ""), _artist_names(result)
+            album = (result.get("album") or {}).get("name", "") if st.name == "SONG" else ""
+        thumbnail = _thumbnail_url(result)
+        display = next(ml.go_though_search_results([result], st))["title"]
+
+        key = f"{st.name}:{len(self._results)}"
+        self._results[key] = (st, result)
+        return {"id": key, "title": display, "name": name, "artists": artists,
+                "album": album, "thumbnail": thumbnail}
 
     def resolve_link(self, link: str):
         """Returns {"result": {"id", "type", "title", "name", "artists", "album", "thumbnail"}} or an error dict."""

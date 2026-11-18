@@ -36,6 +36,15 @@ public interface MusicDownloader {
     List<SearchResult> search(SearchType type, String artist, String title) throws MuzlibException;
 
     /**
+     * Searches songs, albums and artists at once.
+     *
+     * @param query free-text search terms
+     * @return the matches, best first, mixing types (each result's {@link SearchResult#type()}
+     *         says what it is); empty if nothing was found
+     */
+    List<SearchResult> searchAll(String query) throws MuzlibException;
+
+    /**
      * Looks up what a link points to (a song, an album or an artist), so it can be
      * downloaded like a search result.
      *
@@ -52,7 +61,8 @@ public interface MusicDownloader {
      * discography). A track that fails is reported to the listener and skipped; it
      * doesn't stop the remaining tracks.
      *
-     * @param result   a result returned by {@link #search} or {@link #resolveLink} on this instance
+     * @param result   a result returned by {@link #search}, {@link #searchAll} or
+     *                 {@link #resolveLink} on this instance
      * @param format   the format to save the tracks in
      * @param listener receives progress, called on the calling thread; can cancel the
      *                 download, which then stops after the current track

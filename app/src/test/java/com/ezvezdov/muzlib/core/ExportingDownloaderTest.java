@@ -42,6 +42,11 @@ public class ExportingDownloaderTest {
         }
 
         @Override
+        public List<SearchResult> searchAll(String query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public SearchResult resolveLink(String link) {
             throw new UnsupportedOperationException();
         }

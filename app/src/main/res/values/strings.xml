@@ -3,6 +3,7 @@
 
     <!-- Search screen -->
     <string name="search_hint">Search or paste a link</string>
+    <string name="filter_all">All</string>
     <string name="filter_songs">Songs</string>
     <string name="filter_albums">Albums</string>
     <string name="filter_artists">Artists</string>
