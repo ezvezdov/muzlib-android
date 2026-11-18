@@ -63,12 +63,22 @@ def _thumbnail_url(result: dict) -> str:
     return url
 
 
+def _key(st, result: dict) -> str:
+    """A stable id for a result, or "" if it has no YouTube Music id."""
+    native = result.get("videoId") if st.name == "SONG" else result.get("browseId")
+    return f"{st.name}:{native}" if native else ""
+
+
 def _artist_names(result: dict) -> str:
     return ", ".join(artist["name"] for artist in result.get("artists") or [])
 
 
 class Bridge:
-    """One muzlib library. Search results are kept so they can be downloaded by id."""
+    """One muzlib library. Search results are kept so they can be downloaded by id.
+
+    Ids are stable ("SONG:<video id>", "ALBUM:<browse id>", ...), so the same song found by
+    a search and through its album is the same item for Java (e.g. in the download queue).
+    """
 
     def __init__(self, library_path: str):
         self._library_path = library_path
@@ -185,7 +195,7 @@ class Bridge:
         thumbnail = _thumbnail_url(result)
         display = next(ml.go_though_search_results([result], st))["title"]
 
-        key = f"{st.name}:{len(self._results)}"
+        key = _key(st, result) or f"{st.name}:#{len(self._results)}"
         self._results[key] = (st, result)
         return {"id": key, "title": display, "name": name, "artists": artists,
                 "album": album, "thumbnail": thumbnail}
@@ -226,11 +236,41 @@ class Bridge:
         # Older muzlib versions have no "name"; fall back to the display title
         name = result.get("name") or result.get("title", "")
         album = (result.get("album") or {}).get("name", "") if st == SearchType.SONG else ""
-        key = f"{st.name}:{len(self._results)}"
+        key = _key(st, result) or f"{st.name}:#{len(self._results)}"
         self._results[key] = (st, result)
         _log.info("Link resolved to %s %s", st.name, result.get("title"))
         return {"result": {"id": key, "type": st.name, "title": result.get("title", ""), "name": name,
                            "artists": artists, "album": album, "thumbnail": _thumbnail_url(result)}}
+
+    def list_tracks(self, result_id: str):
+        """The songs of an album or an artist's discography, kept for download().
+
+        Returns {"results": [{"id", "title", "name", "artists", "album", "thumbnail"}, ...]}
+        or an error dict.
+        """
+        from muzlib.errors import LibraryError, MuzlibError
+        from muzlib.muzlib import SearchType
+
+        if result_id not in self._results:
+            return {"error": "unexpected", "message": f"Unknown search result: {result_id}"}
+        st, result = self._results[result_id]
+        try:
+            ml = self._muzlib(_FORMATS[0])
+        except LibraryError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("unexpected", e)
+        if not hasattr(ml, "list_tracks"):
+            return _error("unexpected", RuntimeError("This muzlib version can't list tracks"))
+
+        try:
+            tracks = ml.list_tracks(result, st)
+            _log.info("%s %s has %d tracks", st.name, result.get("title"), len(tracks))
+            return {"results": [self._keep(ml, SearchType.SONG, dict(track)) for track in tracks]}
+        except MuzlibError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("service", e)
 
     def download(self, result_id: str, audio_format: str, callbacks):
         """Downloads a search result, reporting to `callbacks`. Returns counts or an error dict."""

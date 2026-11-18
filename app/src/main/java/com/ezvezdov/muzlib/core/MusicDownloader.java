@@ -45,6 +45,15 @@ public interface MusicDownloader {
     List<SearchResult> searchAll(String query) throws MuzlibException;
 
     /**
+     * Lists the songs a result covers: an album's tracks, an artist's discography, or the
+     * song itself. Doesn't download anything.
+     *
+     * @param result a result returned by this instance
+     * @return songs ({@link SearchType#SONG} results) that can be downloaded one by one
+     */
+    List<SearchResult> tracks(SearchResult result) throws MuzlibException;
+
+    /**
      * Looks up what a link points to (a song, an album or an artist), so it can be
      * downloaded like a search result.
      *

@@ -51,6 +51,11 @@ public final class ExportingDownloader implements MusicDownloader {
     }
 
     @Override
+    public List<SearchResult> tracks(SearchResult result) throws MuzlibException {
+        return engine.tracks(result);
+    }
+
+    @Override
     public SearchResult resolveLink(String link) throws MuzlibException {
         return engine.resolveLink(link);
     }

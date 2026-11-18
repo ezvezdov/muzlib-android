@@ -113,6 +113,21 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         });
     }
 
+    @Override
+    public List<SearchResult> tracks(SearchResult result) throws MuzlibException {
+        if (result.type() == SearchType.SONG) {
+            return List.of(result);
+        }
+        return onPythonThread(() -> {
+            applyCookies();
+            List<SearchResult> tracks = new ArrayList<>();
+            for (PyObject item : call("list_tracks", result.id()).callAttr("get", "results").asList()) {
+                tracks.add(result(item, SearchType.SONG));
+            }
+            return tracks;
+        });
+    }
+
     private static SearchResult result(PyObject item, SearchType type) {
         return new SearchResult(item(item, "id"), type, item(item, "title"), item(item, "name"),
                 item(item, "artists"), item(item, "album"), item(item, "thumbnail"));

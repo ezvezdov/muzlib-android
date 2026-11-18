@@ -24,7 +24,6 @@
     <string name="subtitle_separator">" • "</string>
     <string name="cover">Cover</string>
     <string name="search_after_download">Search will run when the download finishes</string>
-    <string name="busy_downloading">Wait until the current download finishes</string>
 
     <!-- Artist confirmation -->
     <string name="confirm_artist_title">Download all music by %1$s?</string>
@@ -41,10 +40,32 @@
     <string name="cancelled">Download stopped</string>
     <string name="download_failed">Download failed</string>
     <string name="cancel_download">Stop download</string>
+    <string name="queue_title">Download queue</string>
+    <string name="queue_adding">Getting tracks…</string>
+    <string name="queue_downloading">Downloading…</string>
+    <string name="queue_downloading_percent">Downloading… %1$d%%</string>
+    <string name="queue_all_done">All added to your library</string>
+    <string name="queue_done_failed">%1$d added, %2$d failed</string>
+    <string name="queue_stop_all">Stop all downloads</string>
+    <string name="queue_count_description">%1$d of %2$d songs finished</string>
+    <string name="queue_clear_finished">Clear finished</string>
+    <string name="queue_waiting">Waiting</string>
+    <string name="queue_added">Added to the download queue</string>
+    <string name="queue_show">Show</string>
+    <string name="queue_remove">Remove %1$s from the queue</string>
+    <string name="queue_cancel">Stop downloading %1$s</string>
+    <string name="queue_problem">Show what went wrong with %1$s</string>
+    <string name="queue_play">Play %1$s</string>
+    <string name="queue_track">%1$s · %2$s</string>
+    <string name="queue_expanded">Queue open</string>
+    <string name="queue_collapsed_state">Queue closed</string>
     <string name="dismiss">Dismiss</string>
     <string name="play">Play</string>
     <string name="open_music">Open downloaded music</string>
     <string name="no_player">No app can play this file</string>
+    <string name="copy_error">Copy error</string>
+    <string name="copy_error_label">Muzlib error</string>
+    <string name="error_copied">Error copied</string>
     <string name="failed_tracks">Failed tracks</string>
     <string name="ok">OK</string>
 

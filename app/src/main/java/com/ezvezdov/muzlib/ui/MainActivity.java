@@ -18,6 +18,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
@@ -28,16 +30,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
-import com.ezvezdov.muzlib.core.DownloadListener;
-import com.ezvezdov.muzlib.core.DownloadSummary;
+import com.ezvezdov.muzlib.core.DownloadQueue;
 import com.ezvezdov.muzlib.core.Links;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
-import com.ezvezdov.muzlib.core.Stage;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.imageview.ShapeableImageView;
@@ -54,7 +54,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Search and download screen in the style of the Android system apps: a search field
- * with filter chips, a list of results, and a card at the bottom that follows the
+ * with filter chips, a list of results, and a bar at the bottom that follows the
  * running download. Knows only the {@link MusicDownloader} port; the engine behind it
  * is chosen in {@link MuzlibApplication}.
  *
@@ -62,8 +62,10 @@ import java.util.concurrent.Executors;
  * of searched, and text shared from another app (the share sheet) is handled the same
  * way, with the download starting straight away.
  *
- * <p>Work runs on background threads owned by the activity; moving downloads to
- * WorkManager (so they survive the activity) is planned next.
+ * <p>Downloads go into the app's {@link DownloadQueue}, shown in a bottom sheet: collapsed
+ * it's a bar with the current download, tapped or dragged up it lists the whole queue.
+ * The queue outlives this screen; a foreground service (so Android doesn't stop downloads
+ * while the app is in the background) is planned next.
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -73,10 +75,16 @@ public class MainActivity extends AppCompatActivity {
 
     /** Searching stays possible while a download runs, so each has its own thread. */
     private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
-    private final ExecutorService downloadWorker = Executors.newSingleThreadExecutor();
     private ThumbnailLoader thumbnails;
     private Preferences preferences;
     private MusicDownloader downloader;
+    private DownloadQueue queue;
+    private final DownloadQueue.Listener queueListener = this::onQueueChanged;
+    private List<DownloadQueue.Item> queueItems = List.of();
+    /** The download the collapsed bar shows, or null. */
+    private DownloadQueue.Item focused;
+    private int navigationInset;
+    private int statusInset;
 
     private boolean engineReady;
     private boolean engineFailed;
@@ -85,7 +93,6 @@ public class MainActivity extends AppCompatActivity {
     private boolean hasSearched;
     /** True while the app itself sets the search field's text (not the user pasting). */
     private boolean settingQuery;
-    private DownloadRun download;
 
     private TextInputEditText searchField;
     private ChipGroup filters;
@@ -96,7 +103,15 @@ public class MainActivity extends AppCompatActivity {
     private ImageView messageIcon;
     private TextView messageTitle;
     private TextView messageBody;
-    private MaterialCardView card;
+    private Button messageCopy;
+    private View root;
+    private View queueSheet;
+    private BottomSheetBehavior<View> sheet;
+    private View queueHeader;
+    private View queueTitleRow;
+    private RecyclerView queueList;
+    private QueueAdapter queueAdapter;
+    private Button queueClear;
     private ShapeableImageView cardCover;
     private ImageView cardStateIcon;
     private TextView cardTitle;
@@ -127,6 +142,7 @@ public class MainActivity extends AppCompatActivity {
 
         MuzlibApplication app = (MuzlibApplication) getApplication();
         downloader = app.downloader();
+        queue = app.downloadQueue();
         thumbnails = new ThumbnailLoader();
         bindViews();
         applyInsets();
@@ -160,9 +176,7 @@ public class MainActivity extends AppCompatActivity {
                 search();
             }
         });
-        cardAction.setOnClickListener(v -> onCardAction());
-        cardPlay.setOnClickListener(v -> openLastDownloaded());
-        card.setOnClickListener(v -> showFailures());
+        setUpQueue();
 
         renderMessage();
         searchWorker.execute(() -> {
@@ -176,7 +190,7 @@ public class MainActivity extends AppCompatActivity {
                 Log.e(TAG, "Engine failed to start", e);
                 ui(() -> {
                     engineFailed = true;
-                    showMessage(R.drawable.ic_warning, getString(R.string.engine_failed), e.getMessage());
+                    showError(R.drawable.ic_warning, getString(R.string.engine_failed), e.getMessage());
                 });
             }
         });
@@ -243,7 +257,13 @@ public class MainActivity extends AppCompatActivity {
         messageIcon = findViewById(R.id.message_icon);
         messageTitle = findViewById(R.id.message_title);
         messageBody = findViewById(R.id.message_body);
-        card = findViewById(R.id.download_card);
+        messageCopy = findViewById(R.id.message_copy);
+        root = findViewById(R.id.main);
+        queueSheet = findViewById(R.id.queue_sheet);
+        queueHeader = findViewById(R.id.queue_header);
+        queueTitleRow = findViewById(R.id.queue_title_row);
+        queueList = findViewById(R.id.queue_list);
+        queueClear = findViewById(R.id.queue_clear);
         cardCover = findViewById(R.id.download_cover);
         cardStateIcon = findViewById(R.id.download_state_icon);
         cardTitle = findViewById(R.id.download_title);
@@ -254,33 +274,44 @@ public class MainActivity extends AppCompatActivity {
         cardAction = findViewById(R.id.download_action);
     }
 
-    /** Draws behind the system bars and keeps the list and the card clear of them and of the keyboard. */
+    /** Draws behind the system bars and keeps the list and the queue clear of them and of the keyboard. */
     private void applyInsets() {
-        View root = findViewById(R.id.main);
-        int cardMargin = ((ViewGroup.MarginLayoutParams) card.getLayoutParams()).bottomMargin;
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(bars.left, 0, bars.right, 0);
-            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) card.getLayoutParams();
-            params.bottomMargin = cardMargin + bars.bottom;
-            card.setLayoutParams(params);
-            updateListPadding(bars.bottom);
+            navigationInset = bars.bottom;
+            statusInset = bars.top;
+            queueList.setPadding(0, 0, 0, bars.bottom);
+            fitQueueSheet();
+            updatePeek();
             return insets;
         });
-        card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-            int bottom = insets == null ? 0 : insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
-            updateListPadding(bottom);
-        });
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitQueueSheet());
     }
 
-    private void updateListPadding(int systemBottom) {
-        int cardSpace = card.getVisibility() == View.VISIBLE
-                ? card.getHeight() + ((ViewGroup.MarginLayoutParams) card.getLayoutParams()).bottomMargin : systemBottom;
-        int padding = Math.max(cardSpace, systemBottom);
+    /**
+     * Opened, the queue reaches up to the status bar. Done with the sheet's height: the
+     * bottom sheet behaviour ignores a top margin.
+     */
+    private void fitQueueSheet() {
+        int height = root.getHeight() - statusInset;
+        ViewGroup.LayoutParams params = queueSheet.getLayoutParams();
+        if (root.getHeight() > 0 && params.height != height) {
+            params.height = height;
+            // May be called during layout
+            queueSheet.post(() -> queueSheet.setLayoutParams(params));
+        }
+    }
+
+    /** Keeps the last results clear of the collapsed queue bar, the navigation bar and the keyboard. */
+    private void updateListPadding() {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+        int system = insets == null ? 0 : insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
+        int queueSpace = sheet == null || sheet.getState() == BottomSheetBehavior.STATE_HIDDEN ? 0 : sheet.getPeekHeight();
+        int padding = Math.max(queueSpace, system);
         if (resultsView.getPaddingBottom() != padding) {
-            // Called from a layout listener; changing padding inside the layout pass would relayout twice
+            // Called from layout listeners; changing padding inside the layout pass would relayout twice
             resultsView.post(() -> resultsView.setPadding(0, resultsView.getPaddingTop(), 0, padding));
         }
     }
@@ -326,9 +357,9 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         hideKeyboard();
-        if (download != null && download.running) {
+        if (downloading()) {
             // The engine does one thing at a time (see ChaquopyMuzlibAdapter)
-            Snackbar.make(card, R.string.search_after_download, Snackbar.LENGTH_LONG).setAnchorView(card).show();
+            snackbar(Snackbar.make(root, R.string.search_after_download, Snackbar.LENGTH_LONG));
         }
         SearchType type = selectedType();
         int op = ++searchOperation;
@@ -357,7 +388,7 @@ public class MainActivity extends AppCompatActivity {
                     if (op == searchOperation) {
                         finishSearch();
                         results.submit(new ArrayList<>());
-                        showMessage(R.drawable.ic_warning, getString(R.string.search_failed), e.getMessage());
+                        showError(R.drawable.ic_warning, getString(R.string.search_failed), e.getMessage());
                     }
                 });
             }
@@ -410,10 +441,10 @@ public class MainActivity extends AppCompatActivity {
                 showMessage(R.drawable.ic_link, getString(R.string.link_unsupported), getString(R.string.link_hint));
                 break;
             case INVALID_LINK:
-                showMessage(R.drawable.ic_link, getString(R.string.link_invalid), e.getMessage());
+                showError(R.drawable.ic_link, getString(R.string.link_invalid), e.getMessage());
                 break;
             default:
-                showMessage(R.drawable.ic_warning, getString(R.string.search_failed), e.getMessage());
+                showError(R.drawable.ic_warning, getString(R.string.search_failed), e.getMessage());
         }
     }
 
@@ -459,6 +490,14 @@ public class MainActivity extends AppCompatActivity {
         messageTitle.setText(title);
         messageBody.setText(body);
         messageBody.setVisibility(body == null || body.isEmpty() ? View.GONE : View.VISIBLE);
+        messageCopy.setVisibility(View.GONE);
+    }
+
+    /** Like {@link #showMessage}, with a button that copies the error for a bug report. */
+    private void showError(int icon, String title, String details) {
+        showMessage(icon, title, details);
+        messageCopy.setVisibility(View.VISIBLE);
+        messageCopy.setOnClickListener(v -> ErrorClipboard.copy(this, title, details));
     }
 
     private void hideKeyboard() {
@@ -467,13 +506,9 @@ public class MainActivity extends AppCompatActivity {
         imm.hideSoftInputFromWindow(searchField.getWindowToken(), 0);
     }
 
-    // ---- Download ----
+    // ---- Download queue ----
 
     private void onDownloadClicked(SearchResult result) {
-        if (download != null && download.running) {
-            Snackbar.make(card, R.string.busy_downloading, Snackbar.LENGTH_SHORT).setAnchorView(card).show();
-            return;
-        }
         if (result.type() == SearchType.ARTIST) {
             // A whole discography is a big download; ask first
             new MaterialAlertDialogBuilder(this)
@@ -481,211 +516,250 @@ public class MainActivity extends AppCompatActivity {
                     .setTitle(getString(R.string.confirm_artist_title, result.name()))
                     .setMessage(R.string.confirm_artist_body)
                     .setNegativeButton(R.string.cancel, null)
-                    .setPositiveButton(R.string.download, (d, w) -> startDownload(result))
+                    .setPositiveButton(R.string.download, (d, w) -> enqueue(result))
                     .show();
         } else {
-            startDownload(result);
+            enqueue(result);
         }
     }
 
-    private void startDownload(SearchResult result) {
-        DownloadRun run = new DownloadRun(result);
-        download = run;
-        results.setDownloading(result.id());
+    private void enqueue(SearchResult result) {
+        boolean busy = downloading();
+        queue.add(result, preferences.audioFormat());
+        if (busy) {
+            snackbar(Snackbar.make(root, R.string.queue_added, Snackbar.LENGTH_LONG)
+                    .setAction(R.string.queue_show, v -> sheet.setState(BottomSheetBehavior.STATE_EXPANDED)));
+        }
+    }
 
-        cardTitle.setText(result.name());
-        cardSubtitle.setText(R.string.retrieving);
-        cardCount.setText("");
-        cardProgress.setIndeterminate(true);
-        cardProgress.setVisibility(View.VISIBLE);
-        cardStateIcon.setVisibility(View.GONE);
-        cardPlay.setVisibility(View.GONE);
-        cardAction.setContentDescription(getString(R.string.cancel_download));
-        cardCover.setImageDrawable(null);
-        thumbnails.load(result.thumbnailUrl(), bitmap -> {
-            if (download == run) {
-                cardCover.setImageBitmap(bitmap);
+    private boolean downloading() {
+        for (DownloadQueue.Item item : queueItems) {
+            if (!item.state().finished()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Shows a snackbar above the collapsed queue bar, so it doesn't cover it. */
+    private void snackbar(Snackbar snackbar) {
+        if (sheet.getState() == BottomSheetBehavior.STATE_COLLAPSED) {
+            snackbar.setAnchorView(queueSheet);
+        }
+        snackbar.show();
+    }
+
+    private void setUpQueue() {
+        queueAdapter = new QueueAdapter(thumbnails, new QueueAdapter.Actions() {
+            @Override
+            public void remove(DownloadQueue.Item item) {
+                queue.remove(item.id());
+            }
+
+            @Override
+            public void showProblem(DownloadQueue.Item item) {
+                MainActivity.this.showProblem(item);
+            }
+
+            @Override
+            public void play(DownloadQueue.Item item) {
+                openTrack(item.lastDownloaded());
             }
         });
-        card.setVisibility(View.VISIBLE);
+        queueList.setLayoutManager(new LinearLayoutManager(this));
+        queueList.setAdapter(queueAdapter);
+        // Progress redraws rows many times a second; the change animation would make them blink
+        queueList.setItemAnimator(null);
 
-        downloadWorker.execute(() -> {
-            try {
-                DownloadSummary summary = downloader.download(result, preferences.audioFormat(), run);
-                ui(() -> run.finished(summary, null));
-            } catch (MuzlibException e) {
-                ui(() -> run.finished(null, e.getMessage()));
+        sheet = BottomSheetBehavior.from(queueSheet);
+        sheet.setState(BottomSheetBehavior.STATE_HIDDEN);
+        // Back closes the open queue first, like other sheets
+        OnBackPressedCallback closeQueue = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                sheet.setState(BottomSheetBehavior.STATE_COLLAPSED);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, closeQueue);
+        sheet.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
+            @Override
+            public void onStateChanged(@NonNull View view, int state) {
+                closeQueue.setEnabled(state == BottomSheetBehavior.STATE_EXPANDED);
+                queueHeader.setStateDescription(getString(state == BottomSheetBehavior.STATE_EXPANDED
+                        ? R.string.queue_expanded : R.string.queue_collapsed_state));
+                if (state == BottomSheetBehavior.STATE_EXPANDED || state == BottomSheetBehavior.STATE_COLLAPSED) {
+                    fadeQueueContent(state == BottomSheetBehavior.STATE_EXPANDED ? 1 : 0);
+                }
+                updateListPadding();
+            }
+
+            @Override
+            public void onSlide(@NonNull View view, float offset) {
+                fadeQueueContent(offset);
+            }
+        });
+        queueHeader.setOnClickListener(v -> sheet.setState(sheet.getState() == BottomSheetBehavior.STATE_EXPANDED
+                ? BottomSheetBehavior.STATE_COLLAPSED : BottomSheetBehavior.STATE_EXPANDED));
+        queueHeader.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updatePeek());
+        queueClear.setOnClickListener(v -> queue.clearFinished());
+        cardPlay.setOnClickListener(v -> {
+            if (focused != null) {
+                openTrack(focused.lastDownloaded());
+            }
+        });
+        cardAction.setOnClickListener(v -> {
+            if (focused == null) {
+                return;
+            }
+            if (focused.state().finished() && !downloading()) {
+                queue.clearFinished(); // dismiss
+            } else {
+                queue.stopAll();
+            }
+        });
+
+        queue.addListener(queueListener);
+    }
+
+    /** The queue's title and list fade in as the sheet is dragged up. */
+    private void fadeQueueContent(float offset) {
+        float alpha = Math.max(0, Math.min(1, offset));
+        queueTitleRow.setAlpha(alpha);
+        queueList.setAlpha(alpha);
+    }
+
+    /** The collapsed sheet shows the header above the navigation bar. */
+    private void updatePeek() {
+        int peek = queueHeader.getHeight() + navigationInset;
+        if (queueHeader.getHeight() > 0 && sheet.getPeekHeight() != peek) {
+            sheet.setPeekHeight(peek);
+        }
+        updateListPadding();
+    }
+
+    /** Called by the queue, on whichever thread changed it. */
+    private void onQueueChanged(List<DownloadQueue.Item> items) {
+        ui(() -> {
+            if (!isDestroyed()) {
+                showQueue(items);
             }
         });
     }
 
-    /** The close button: stops a running download, or dismisses a finished one. */
-    private void onCardAction() {
-        if (download == null) {
+    private void showQueue(List<DownloadQueue.Item> items) {
+        queueItems = items;
+        results.setQueue(items);
+        queueAdapter.submitList(items);
+        if (items.isEmpty()) {
+            focused = null;
+            sheet.setHideable(true);
+            sheet.setState(BottomSheetBehavior.STATE_HIDDEN);
             return;
         }
-        if (download.running) {
-            // muzlib can't interrupt a track halfway; it stops before the next one
-            download.cancelRequested = true;
-            cardSubtitle.setText(R.string.cancelling);
-            cardAction.setEnabled(false);
-        } else {
-            download = null;
-            card.setVisibility(View.GONE);
-            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(card);
-            updateListPadding(insets == null ? 0 : insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom);
+        if (sheet.getState() == BottomSheetBehavior.STATE_HIDDEN) {
+            sheet.setState(BottomSheetBehavior.STATE_COLLAPSED);
         }
+        // While there is something to show, the bar can't be swiped away (dismiss it with ✕)
+        sheet.setHideable(false);
+
+        // The bar follows the running song, then whatever comes next, then the last one
+        DownloadQueue.Item focus = null;
+        DownloadQueue.Item next = null;
+        boolean anyFinished = false;
+        for (DownloadQueue.Item item : items) {
+            if (item.state() == DownloadQueue.State.DOWNLOADING) {
+                focus = item;
+            } else if (!item.state().finished()) {
+                if (next == null) {
+                    next = item;
+                }
+            } else {
+                anyFinished = true;
+            }
+        }
+        if (focus == null) {
+            focus = next != null ? next : items.get(items.size() - 1);
+        }
+        showFocused(focus, DownloadQueue.progress(items));
+        queueClear.setEnabled(anyFinished);
     }
 
-    /** One download: updates the card; callbacks arrive on the download thread. */
-    private final class DownloadRun implements DownloadListener {
-        final SearchResult result;
-        volatile boolean cancelRequested;
-        // Only touched on the main thread
-        boolean running = true;
-        int total;
-        int completed;
-        float trackFraction;
-        volatile int lastTrackPercent = -1;
-        /** A file path (app storage) or content URI (chosen folder). */
-        String lastDownloaded;
-        final List<String> failures = new ArrayList<>();
-
-        DownloadRun(SearchResult result) {
-            this.result = result;
+    /**
+     * Fills the collapsed bar: the current song with its cover, and the whole queue's
+     * progress ("3 of 12" songs, and the progress line).
+     */
+    private void showFocused(DownloadQueue.Item item, DownloadQueue.Progress progress) {
+        DownloadQueue.Item previous = focused;
+        focused = item;
+        boolean allFinished = progress.total() > 0 && progress.finished() == progress.total()
+                && item.state().finished();
+        cardTitle.setText(item.result().name());
+        if (item.state() == DownloadQueue.State.DOWNLOADING && !item.cancelRequested()
+                && !item.result().artists().isEmpty()) {
+            cardSubtitle.setText(item.result().artists());
+        } else if (allFinished) {
+            cardSubtitle.setText(progress.failed() > 0
+                    ? getString(R.string.queue_done_failed, progress.done(), progress.failed())
+                    : getString(R.string.queue_all_done));
+        } else {
+            cardSubtitle.setText(QueueAdapter.status(this, item));
         }
 
-        private boolean current() {
-            return download == this;
+        // Songs finished of songs queued, like "3 of 12"
+        cardCount.setText(progress.total() > 0
+                ? getString(R.string.track_count, progress.finished(), progress.total()) : "");
+        cardCount.setContentDescription(progress.total() > 0
+                ? getString(R.string.queue_count_description, progress.finished(), progress.total()) : null);
+        boolean known = progress.total() > 0;
+        if (cardProgress.isIndeterminate() == known) {
+            // Switching mode needs the indicator hidden first
+            cardProgress.setVisibility(View.INVISIBLE);
+            cardProgress.setIndeterminate(!known);
+        }
+        // INVISIBLE rather than GONE keeps the bar's height, so the sheet doesn't jump
+        cardProgress.setVisibility(allFinished ? View.INVISIBLE : View.VISIBLE);
+        if (known) {
+            cardProgress.setProgressCompat(progress.percent(), true);
         }
 
-        @Override
-        public boolean isCancelled() {
-            return cancelRequested;
+        if (allFinished) {
+            cardStateIcon.setImageResource(progress.failed() > 0 ? R.drawable.ic_warning : R.drawable.ic_check);
+            cardStateIcon.setVisibility(View.VISIBLE);
+        } else {
+            cardStateIcon.setVisibility(View.GONE);
         }
+        cardPlay.setVisibility(allFinished && item.lastDownloaded() != null ? View.VISIBLE : View.GONE);
+        cardAction.setEnabled(true);
+        cardAction.setContentDescription(getString(allFinished ? R.string.dismiss : R.string.queue_stop_all));
 
-        @Override
-        public void onTrackStarted(String title, int index, int total) {
-            ui(() -> {
-                this.total = total;
-                trackFraction = 0;
-                lastTrackPercent = -1;
-                if (current() && !cancelRequested) {
-                    cardSubtitle.setText(title);
-                    showProgress();
+        if (previous == null || !previous.result().thumbnailUrl().equals(item.result().thumbnailUrl())) {
+            cardCover.setImageDrawable(null);
+            long id = item.id();
+            thumbnails.load(item.result().thumbnailUrl(), bitmap -> {
+                if (focused != null && focused.id() == id) {
+                    cardCover.setImageBitmap(bitmap);
                 }
             });
         }
-
-        @Override
-        public void onProgress(Stage stage, long downloadedBytes, long totalBytes) {
-            if (stage != Stage.DOWNLOADING || totalBytes <= 0) {
-                return;
-            }
-            int percent = (int) Math.min(100, downloadedBytes * 100 / totalBytes);
-            // yt-dlp reports many times a second; only redraw when the number changes
-            if (percent != lastTrackPercent) {
-                lastTrackPercent = percent;
-                ui(() -> {
-                    trackFraction = percent / 100f;
-                    if (current()) {
-                        showProgress();
-                    }
-                });
-            }
-        }
-
-        @Override
-        public void onTrackDownloaded(String title, String path) {
-            ui(() -> {
-                lastDownloaded = path;
-                advance();
-            });
-        }
-
-        @Override
-        public void onTrackSkipped(String title) {
-            ui(this::advance);
-        }
-
-        @Override
-        public void onTrackFailed(String title, String reason) {
-            Log.w(TAG, "Failed: " + title + ": " + reason);
-            ui(() -> {
-                failures.add(title + ": " + reason);
-                advance();
-            });
-        }
-
-        private void advance() {
-            completed++;
-            trackFraction = 0;
-            if (current()) {
-                showProgress();
-            }
-        }
-
-        private void showProgress() {
-            int shown = Math.max(total, completed);
-            cardProgress.setIndeterminate(false);
-            cardProgress.setProgressCompat(shown > 0 ? (int) ((completed + trackFraction) * 100 / shown) : 0, true);
-            cardCount.setText(getString(R.string.track_count, Math.min(completed + 1, shown), shown));
-        }
-
-        void finished(DownloadSummary summary, String error) {
-            running = false;
-            if (summary != null && summary.failed() == 0 && !summary.cancelled()) {
-                results.markDownloaded(result.id());
-            }
-            results.setDownloading(null);
-            if (!current()) {
-                return;
-            }
-            cardAction.setEnabled(true);
-            cardAction.setContentDescription(getString(R.string.dismiss));
-            cardProgress.setVisibility(View.GONE);
-            cardCount.setText("");
-            cardTitle.setText(result.name());
-            cardPlay.setVisibility(lastDownloaded != null ? View.VISIBLE : View.GONE);
-
-            int icon;
-            if (error != null) {
-                icon = R.drawable.ic_warning;
-                cardSubtitle.setText(getString(R.string.download_failed) + ": " + error);
-            } else if (summary.cancelled()) {
-                icon = R.drawable.ic_close;
-                cardSubtitle.setText(R.string.cancelled);
-            } else if (summary.failed() > 0) {
-                icon = R.drawable.ic_warning;
-                cardSubtitle.setText(getString(R.string.done_with_failures, summary.failed()));
-            } else {
-                icon = R.drawable.ic_check;
-                cardSubtitle.setText(R.string.done);
-            }
-            cardStateIcon.setImageResource(icon);
-            cardStateIcon.setVisibility(View.VISIBLE);
-        }
     }
 
-    /** Tapping the card after a download with failures lists them. */
-    private void showFailures() {
-        if (download == null || download.running || download.failures.isEmpty()) {
-            return;
-        }
+    /** Why a download failed, with a button to copy it for a bug report. */
+    private void showProblem(DownloadQueue.Item item) {
+        String title = getString(item.error() != null ? R.string.download_failed : R.string.failed_tracks);
+        String details = item.error() != null ? item.error() : String.join("\n\n", item.failures());
         new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.failed_tracks)
-                .setMessage(String.join("\n\n", download.failures))
+                .setTitle(title)
+                .setMessage(details)
+                .setNeutralButton(R.string.copy_error, (d, w) -> ErrorClipboard.copy(this, title, details))
                 .setPositiveButton(R.string.ok, null)
                 .show();
     }
 
-    /** Opens the last downloaded track in a music player. */
-    private void openLastDownloaded() {
-        if (download == null || download.lastDownloaded == null) {
+    /** Opens a downloaded track (a file path in app storage, or a content URI) in a music player. */
+    private void openTrack(String location) {
+        if (location == null) {
             return;
         }
-        String location = download.lastDownloaded;
         Uri uri = location.startsWith("content:") ? Uri.parse(location)
                 : FileProvider.getUriForFile(this, getPackageName() + ".files", new File(location));
         Intent intent = new Intent(Intent.ACTION_VIEW)
@@ -704,11 +778,11 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
-        if (download != null) {
-            download.cancelRequested = true;
+        // Downloads go on: the queue belongs to the app, not to this screen
+        if (queue != null) {
+            queue.removeListener(queueListener);
         }
         searchWorker.shutdownNow();
-        downloadWorker.shutdownNow();
         if (thumbnails != null) {
             thumbnails.shutdown();
         }

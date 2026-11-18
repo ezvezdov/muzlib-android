@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.ezvezdov.muzlib.R;
+import com.ezvezdov.muzlib.core.DownloadQueue;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.button.MaterialButton;
@@ -16,8 +17,10 @@ import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.shape.ShapeAppearanceModel;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -25,10 +28,12 @@ import java.util.function.Consumer;
 final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
 
     private final List<SearchResult> items = new ArrayList<>();
+    /** Results downloaded since the screen opened; stays after the queue is cleared. */
     private final Set<String> downloaded = new HashSet<>();
+    /** Waiting and downloading results, by result id. */
+    private Map<String, DownloadQueue.State> queued = new HashMap<>();
     private final ThumbnailLoader thumbnails;
     private final Consumer<SearchResult> onDownload;
-    private String downloadingId;
 
     ResultsAdapter(ThumbnailLoader thumbnails, Consumer<SearchResult> onDownload) {
         this.thumbnails = thumbnails;
@@ -41,21 +46,39 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
         notifyDataSetChanged();
     }
 
-    /** Marks the result being downloaded, or none with null. */
-    void setDownloading(String id) {
-        refresh(downloadingId);
-        downloadingId = id;
-        refresh(id);
-    }
-
-    void markDownloaded(String id) {
-        downloaded.add(id);
-        refresh(id);
-    }
-
-    private void refresh(String id) {
+    /** Shows which results are waiting, downloading or done, from the download queue. */
+    void setQueue(List<DownloadQueue.Item> queue) {
+        Map<String, DownloadQueue.State> states = new HashMap<>();
+        // Albums and artists are queued as their songs: they're busy while any of them is,
+        // and downloaded once all of them are
+        Map<String, Boolean> sourcesDone = new HashMap<>();
+        for (DownloadQueue.Item item : queue) {
+            String id = item.result().id();
+            DownloadQueue.State state = item.state();
+            if (state == DownloadQueue.State.DONE) {
+                downloaded.add(id);
+            } else if (!state.finished()) {
+                states.put(id, state == DownloadQueue.State.ADDING ? DownloadQueue.State.DOWNLOADING : state);
+            }
+            String source = item.source();
+            if (source != null) {
+                sourcesDone.merge(source, state == DownloadQueue.State.DONE, Boolean::logicalAnd);
+                if (!state.finished()) {
+                    states.merge(source, state, (a, b) ->
+                            a == DownloadQueue.State.DOWNLOADING ? a : b);
+                }
+            }
+        }
+        sourcesDone.forEach((source, done) -> {
+            if (done) {
+                downloaded.add(source);
+            }
+        });
+        Map<String, DownloadQueue.State> previous = queued;
+        queued = states;
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).id().equals(id)) {
+            String id = items.get(i).id();
+            if (previous.get(id) != states.get(id) || (previous.containsKey(id) && downloaded.contains(id))) {
                 notifyItemChanged(i);
             }
         }
@@ -75,7 +98,7 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         SearchResult result = items.get(position);
-        holder.bind(result, result.id().equals(downloadingId), downloaded.contains(result.id()));
+        holder.bind(result, queued.get(result.id()), downloaded.contains(result.id()));
     }
 
     final class Holder extends RecyclerView.ViewHolder {
@@ -95,7 +118,9 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
             busy = view.findViewById(R.id.busy);
         }
 
-        void bind(SearchResult result, boolean downloading, boolean done) {
+        void bind(SearchResult result, DownloadQueue.State state, boolean done) {
+            boolean downloading = state == DownloadQueue.State.DOWNLOADING;
+            boolean waiting = state == DownloadQueue.State.QUEUED;
             View view = itemView;
             title.setText(result.name());
             subtitle.setText(subtitle(view, result));
@@ -115,12 +140,13 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
 
             busy.setVisibility(downloading ? View.VISIBLE : View.GONE);
             download.setVisibility(downloading ? View.INVISIBLE : View.VISIBLE);
-            download.setEnabled(!done);
-            download.setIconResource(done ? R.drawable.ic_check : R.drawable.ic_download);
+            boolean available = !done && state == null;
+            download.setEnabled(available);
+            download.setIconResource(waiting ? R.drawable.ic_schedule : done ? R.drawable.ic_check : R.drawable.ic_download);
             download.setContentDescription(view.getContext().getString(R.string.download_item, result.name()));
             download.setOnClickListener(v -> onDownload.accept(result));
-            view.setOnClickListener(done || downloading ? null : v -> onDownload.accept(result));
-            view.setClickable(!done && !downloading);
+            view.setOnClickListener(available ? v -> onDownload.accept(result) : null);
+            view.setClickable(available);
         }
     }
 
