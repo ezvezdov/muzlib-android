@@ -146,3 +146,44 @@ Screenshots: `material-ui-download.png`, `material-ui-settings.png`, `material-u
 **Finding: the embedded interpreter must be used from one thread.** Searching on one Java thread and downloading on another deadlocked: the download thread stayed blocked inside `PyObject.callAttr` and no Python code was running (confirmed with a Java stack dump and a `faulthandler` dump). `ChaquopyMuzlibAdapter` now confines all Python work to a single `muzlib-python` thread, so callers on other threads wait their turn. This is thread confinement behind the port: the UI doesn't need to know about it. As a result, a search started during a download runs after the download finishes, and the UI says so. This is a constraint for the WorkManager design in Week 3.
 
 Known limitation: results and the download card are lost when the activity is recreated (rotation, theme change). They'll survive once state moves to a ViewModel and the download moves to WorkManager in Week 3.
+
+## Cookie settings
+
+Settings → YouTube account offers three sources: **no cookies** (default), **included cookies** (muzlib's bundled file), or **your cookies**. Your cookies come from either:
+
+- **Signing in** to YouTube Music in an in-app WebView. On Done, the session's cookies are read from `CookieManager` and converted to Netscape format.
+- **Importing** a `cookies.txt` file through the system file picker.
+
+Android apps can't read other browsers' cookies, so yt-dlp's `--cookies-from-browser` isn't an option. The user's file is stored privately in `files/cookies/user.txt` and excluded from backups, along with the WebView's data. "Sign out and remove" deletes both.
+
+- Format handling (`core/NetscapeCookies`) is plain Java with unit tests.
+- The port gained `setCookies(CookieSource)`. It doesn't block: the adapter applies the choice on the Python thread before its next call, and the bridge recreates its `Muzlib` instances with the new `cookie_file`.
+
+Tested on the emulator:
+
+- Included cookies → HTTP 403 again.
+- Imported anonymous cookies → the download works.
+- Removal → falls back to no cookies.
+
+A real signed-in session wasn't tested (it needs the user's Google account). Screenshot: `settings-cookies.png`.
+
+## Library folder
+
+On first launch, a setup screen asks where music should go:
+
+- **Music folder** (recommended): the system folder picker opens at `Music/` and the user confirms it.
+- **Choose a folder**: any folder on the phone or an SD card.
+- **App storage**: no access needed, but deleted on uninstall.
+
+Settings → Library folder opens the same screen. The default audio format is now Opus (YouTube's own format, so there's no conversion).
+
+**Design: folder-only access through the Storage Access Framework.** "All files access" was tried first and rejected: it's broader than needed. The system folder picker grants access to the chosen folder only, persisted across restarts, with no storage permission on any Android version. SAF gives `content://` URIs, but yt-dlp, ffmpeg and mutagen need file paths. So:
+
+- The engine always works in app storage.
+- A new decorator, `core/ExportingDownloader`, wraps the `MusicDownloader` port. It hands each finished track to a new port, `TrackDestination`, then deletes the private copy.
+- `storage/SafTrackDestination` writes the track into the granted folder, keeping muzlib's `Artist/[year] Album/` layout. A file that already exists goes to `DUPLICATE/`, as muzlib does on desktop.
+- muzlib's database and JSON files stay in app storage.
+- The Python adapter didn't change.
+- `ExportingDownloader` is plain Java and unit-tested with a fake engine and a fake destination.
+
+Tested on the emulator: setup → Music folder → picker → Allow. A downloaded single appeared in `/sdcard/Music/Daft Punk/[2000] One More Time/` as `.opus`, the private copy was removed, and Play opened it in the music player. Music downloaded before this change stays in app storage; it isn't migrated.

@@ -5,24 +5,55 @@ import android.content.SharedPreferences;
 
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.AudioFormat;
+import com.ezvezdov.muzlib.core.CookieSource;
 
 /** User settings that outlive the app, stored in SharedPreferences. */
 final class Preferences {
 
     private static final String FILE = "settings";
     private static final String AUDIO_FORMAT = "audio_format";
+    private static final String COOKIE_MODE = "cookie_mode";
+    /** Opus: YouTube's own format, so no conversion and the smallest files. */
+    private static final AudioFormat DEFAULT_FORMAT = AudioFormat.OPUS;
 
+    /** The cookie choices in Settings. */
+    enum CookieMode { NONE, INCLUDED, YOURS }
+
+    private final Context context;
     private final SharedPreferences prefs;
 
     Preferences(Context context) {
+        this.context = context.getApplicationContext();
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    CookieMode cookieMode() {
+        try {
+            return CookieMode.valueOf(prefs.getString(COOKIE_MODE, CookieMode.NONE.name()));
+        } catch (IllegalArgumentException e) {
+            return CookieMode.NONE;
+        }
+    }
+
+    void setCookieMode(CookieMode mode) {
+        prefs.edit().putString(COOKIE_MODE, mode.name()).apply();
+    }
+
+    /** What to hand the engine; falls back to no cookies if the user's file is gone. */
+    CookieSource cookieSource() {
+        CookieStore store = new CookieStore(context);
+        return switch (cookieMode()) {
+            case NONE -> CookieSource.NONE;
+            case INCLUDED -> CookieSource.INCLUDED;
+            case YOURS -> store.exists() ? new CookieSource.FromFile(store.file()) : CookieSource.NONE;
+        };
     }
 
     AudioFormat audioFormat() {
         try {
-            return AudioFormat.valueOf(prefs.getString(AUDIO_FORMAT, AudioFormat.M4A.name()));
+            return AudioFormat.valueOf(prefs.getString(AUDIO_FORMAT, DEFAULT_FORMAT.name()));
         } catch (IllegalArgumentException e) {
-            return AudioFormat.M4A;
+            return DEFAULT_FORMAT;
         }
     }
 

@@ -9,6 +9,10 @@ public class MuzlibException extends Exception {
         LIBRARY,
         /** The music service could not be reached or answered with an error. */
         SERVICE,
+        /** A link isn't a song, album or artist link, or nothing exists at it. */
+        INVALID_LINK,
+        /** A link to something that can't be downloaded yet, e.g. a playlist. */
+        UNSUPPORTED_LINK,
         /** A bug or an environment problem (e.g. the engine failed to start). */
         UNEXPECTED
     }

@@ -20,6 +20,12 @@ public interface MusicDownloader {
     }
 
     /**
+     * Chooses the cookies sent to YouTube. Returns immediately; the choice applies from
+     * the next search or download (a download already running keeps its cookies).
+     */
+    void setCookies(CookieSource source);
+
+    /**
      * Searches for music.
      *
      * @param type   what to search for
@@ -30,11 +36,23 @@ public interface MusicDownloader {
     List<SearchResult> search(SearchType type, String artist, String title) throws MuzlibException;
 
     /**
+     * Looks up what a link points to (a song, an album or an artist), so it can be
+     * downloaded like a search result.
+     *
+     * @param link a YouTube Music or YouTube link, e.g. from {@link Links#find}
+     * @return the song, album or artist; its {@link SearchResult#type()} says which
+     * @throws MuzlibException {@link MuzlibException.Kind#UNSUPPORTED_LINK} for a playlist,
+     *                         {@link MuzlibException.Kind#INVALID_LINK} for any other link
+     *                         that isn't a song, album or artist, or points to nothing
+     */
+    SearchResult resolveLink(String link) throws MuzlibException;
+
+    /**
      * Downloads every track of a search result (one song, an album, or an artist's
      * discography). A track that fails is reported to the listener and skipped; it
      * doesn't stop the remaining tracks.
      *
-     * @param result   a result returned by {@link #search} on this instance
+     * @param result   a result returned by {@link #search} or {@link #resolveLink} on this instance
      * @param format   the format to save the tracks in
      * @param listener receives progress, called on the calling thread; can cancel the
      *                 download, which then stops after the current track

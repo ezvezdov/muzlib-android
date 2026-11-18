@@ -17,18 +17,37 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
+            <!-- singleTask: links shared from another app open Muzlib's own task, so the
+                 other app stays as it was and Back doesn't end a running download -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Share" a song, album or artist link from YouTube Music, a browser, a chat… -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.LibrarySetupActivity"
+            android:exported="false" />
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:parentActivityName=".ui.MainActivity" />
+
+        <activity
+            android:name=".ui.SignInActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.SettingsActivity" />
 
         <!-- Lets music players open downloaded tracks ("Open downloaded music") -->
         <provider

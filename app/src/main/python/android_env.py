@@ -11,8 +11,9 @@ This module provides all three on Android:
   into the app's private storage, then found through LD_LIBRARY_PATH.
 * yt-dlp only enables deno by default; `ydl_options()` returns the options
   that make it use QuickJS, to pass to muzlib.
-* No cookies are used: muzlib's bundled cookies make YouTube answer 403
-  (see docs/spike-week2.md). Signing in through a WebView is planned instead.
+* Cookies are off by default: muzlib's bundled cookies made YouTube answer 403
+  (see docs/spike-week2.md). The user can pick cookies in Settings; the bridge
+  passes the chosen file to muzlib (see Bridge.set_cookies).
 """
 
 import os

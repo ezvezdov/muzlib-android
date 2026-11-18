@@ -2,15 +2,25 @@
 
 Keeps everything Java receives simple (str, int, list, dict) and never raises:
 failures are returned as {"error": kind, "message": text}, with kind one of
-"library", "service" or "unexpected" (matching MuzlibException.Kind).
+"library", "service", "invalid_link", "unsupported_link" or "unexpected"
+(matching MuzlibException.Kind).
 """
 
 import logging
+import os
 import traceback
 
 import android_env
 
-_log = logging.getLogger("muzlib.android")
+# Not under the "muzlib" logger: muzlib gives that one a NullHandler, which would
+# swallow these messages. Chaquopy sends stderr to logcat (tag python.stderr).
+_log = logging.getLogger("muzlib_android")
+if not _log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    _log.addHandler(_handler)
+    _log.setLevel(logging.INFO)
+    _log.propagate = False
 
 # Formats muzlib supports; Java passes AudioFormat names
 _FORMATS = ("M4A", "OPUS", "MP3")
@@ -19,6 +29,24 @@ _FORMATS = ("M4A", "OPUS", "MP3")
 def _error(kind: str, e: BaseException) -> dict:
     _log.error("%s error: %s", kind, traceback.format_exc())
     return {"error": kind, "message": str(e) or type(e).__name__}
+
+
+def _copy_included_cookies() -> str:
+    """Copies muzlib's bundled cookies to private storage and returns the copy's path.
+
+    yt-dlp writes updated cookies back to the file it's given, so it gets a copy
+    (refreshed from the original every time this source is chosen).
+    """
+    from importlib.resources import files
+    source = files("muzlib") / "assets" / "cookies.txt"
+    if not source.is_file():
+        raise FileNotFoundError("This muzlib build has no included cookies")
+    target_dir = os.path.abspath("cookies")  # the working directory is the app's files dir
+    os.makedirs(target_dir, exist_ok=True)
+    target = os.path.join(target_dir, "included.txt")
+    with open(target, "w", encoding="utf-8") as out:
+        out.write(source.read_text(encoding="utf-8"))
+    return target
 
 
 def _thumbnail_url(result: dict) -> str:
@@ -47,6 +75,7 @@ class Bridge:
         self._instances = {}
         self._callbacks = None
         self._results = {}
+        self._cookie_file = None
 
     def _muzlib(self, audio_format: str):
         # One Muzlib per format, since the format is fixed when it's created
@@ -54,9 +83,40 @@ class Bridge:
             from muzlib.muzlib import Muzlib
             self._instances[audio_format] = Muzlib(
                 self._library_path, audio_format=audio_format.lower(),
-                ydl_options=android_env.ydl_options(),
+                cookie_file=self._cookie_file,
+                # Set yt-dlp's cookie file explicitly as well: some muzlib versions treat
+                # cookie_file=None as "use the bundled cookies", which makes YouTube answer
+                # 403. ydl_options are applied last, so this always wins.
+                ydl_options={**android_env.ydl_options(), "cookiefile": self._cookie_file},
                 progress_hook=self._on_progress)
+            _log.info("Cookies in use: %s",
+                         self._instances[audio_format].ydl_opts.get("cookiefile") or "none")
         return self._instances[audio_format]
+
+    def set_cookies(self, kind: str, path: str):
+        """Chooses the cookies for the next searches and downloads.
+
+        kind is "NONE", "INCLUDED" (the file shipped with muzlib) or "FILE" (path).
+        Returns {"cookie_file": path or None} or an error dict.
+        """
+        try:
+            if kind == "NONE":
+                cookie_file = None
+            elif kind == "INCLUDED":
+                cookie_file = _copy_included_cookies()
+            elif kind == "FILE":
+                if not os.path.isfile(path):
+                    raise FileNotFoundError(f"Cookies file not found: {path}")
+                cookie_file = path
+            else:
+                raise ValueError(f"Unknown cookie source {kind!r}")
+        except Exception as e:
+            return _error("unexpected", e)
+        self._cookie_file = cookie_file
+        # The cookie file is fixed when a Muzlib is created, so start over
+        self._instances.clear()
+        _log.info("Cookie source: %s", cookie_file or "none")
+        return {"cookie_file": cookie_file}
 
     def search(self, search_type: str, artist: str, title: str):
         """Returns {"results": [{"id", "title", "name", "artists", "album", "thumbnail"}, ...]} or an error dict."""
@@ -99,6 +159,48 @@ class Bridge:
         except Exception as e:
             # ytmusicapi/network failures aren't typed by muzlib yet
             return _error("service", e)
+
+    def resolve_link(self, link: str):
+        """Returns {"result": {"id", "type", "title", "name", "artists", "album", "thumbnail"}} or an error dict."""
+        from muzlib.errors import LibraryError, MuzlibError
+        try:
+            from muzlib.errors import LinkError, UnsupportedLinkError
+        except ImportError:
+            return _error("unexpected", RuntimeError("This muzlib version can't download by link"))
+        from muzlib.muzlib import SearchType
+
+        try:
+            ml = self._muzlib(_FORMATS[0])
+        except LibraryError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("unexpected", e)
+
+        try:
+            st, result = ml.resolve_link(link)
+        except UnsupportedLinkError as e:
+            _log.info("Unsupported link: %s", e)
+            return {"error": "unsupported_link", "message": str(e)}
+        except LinkError as e:
+            _log.info("Invalid link: %s", e)
+            return {"error": "invalid_link", "message": str(e)}
+        except MuzlibError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("service", e)
+
+        if st == SearchType.ARTIST:
+            artists = result.get("artist", "")
+        else:
+            artists = _artist_names(result)
+        # Older muzlib versions have no "name"; fall back to the display title
+        name = result.get("name") or result.get("title", "")
+        album = (result.get("album") or {}).get("name", "") if st == SearchType.SONG else ""
+        key = f"{st.name}:{len(self._results)}"
+        self._results[key] = (st, result)
+        _log.info("Link resolved to %s %s", st.name, result.get("title"))
+        return {"result": {"id": key, "type": st.name, "title": result.get("title", ""), "name": name,
+                           "artists": artists, "album": album, "thumbnail": _thumbnail_url(result)}}
 
     def download(self, result_id: str, audio_format: str, callbacks):
         """Downloads a search result, reporting to `callbacks`. Returns counts or an error dict."""

@@ -4,6 +4,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
@@ -28,6 +30,7 @@ import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
+import com.ezvezdov.muzlib.core.Links;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.SearchResult;
@@ -45,6 +48,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,12 +58,18 @@ import java.util.concurrent.Executors;
  * running download. Knows only the {@link MusicDownloader} port; the engine behind it
  * is chosen in {@link MuzlibApplication}.
  *
+ * <p>Links work too: a link typed or pasted into the search field is looked up instead
+ * of searched, and text shared from another app (the share sheet) is handled the same
+ * way, with the download starting straight away.
+ *
  * <p>Work runs on background threads owned by the activity; moving downloads to
  * WorkManager (so they survive the activity) is planned next.
  */
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "Muzlib";
+    /** Shared text kept across the first-run setup screen. */
+    static final String EXTRA_SHARED_TEXT = "shared_text";
 
     /** Searching stays possible while a download runs, so each has its own thread. */
     private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
@@ -73,6 +83,8 @@ public class MainActivity extends AppCompatActivity {
     /** Incremented by every search; results of older searches are ignored. */
     private int searchOperation;
     private boolean hasSearched;
+    /** True while the app itself sets the search field's text (not the user pasting). */
+    private boolean settingQuery;
     private DownloadRun download;
 
     private TextInputEditText searchField;
@@ -97,12 +109,24 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        preferences = new Preferences(this);
+        if (!((MuzlibApplication) getApplication()).libraryFolder().isChosen()) {
+            // First launch: ask where music goes; the setup screen comes back here,
+            // with the shared link if the app was opened from the share sheet
+            Intent setup = new Intent(this, LibrarySetupActivity.class);
+            String shared = sharedText(getIntent());
+            if (shared != null) {
+                setup.putExtra(EXTRA_SHARED_TEXT, shared);
+            }
+            startActivity(setup);
+            finish();
+            return;
+        }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
         MuzlibApplication app = (MuzlibApplication) getApplication();
         downloader = app.downloader();
-        preferences = new Preferences(this);
         thumbnails = new ThumbnailLoader();
         bindViews();
         applyInsets();
@@ -129,9 +153,10 @@ public class MainActivity extends AppCompatActivity {
             }
             return false;
         });
-        // Switching the filter repeats the search, like YouTube Music
+        searchField.addTextChangedListener(new PasteWatcher());
+        // Switching the filter repeats the search, like YouTube Music (a link has no filter)
         filters.setOnCheckedStateChangeListener((group, checked) -> {
-            if (hasSearched) {
+            if (hasSearched && !Links.isLink(query())) {
                 search();
             }
         });
@@ -155,6 +180,58 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+
+        // Not after a rotation (already handled), nor when reopened from Recents with the old intent
+        if (savedInstanceState == null
+                && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            handleSharedText(getIntent());
+        }
+    }
+
+    /** Sharing again while the app is open (it runs as a single task) comes here. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (downloader != null) {
+            handleSharedText(intent);
+        }
+    }
+
+    /** The text another app shared with us (share sheet), or that the setup screen passed on. */
+    private static String sharedText(Intent intent) {
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            return intent.getStringExtra(Intent.EXTRA_TEXT);
+        }
+        return intent.getStringExtra(EXTRA_SHARED_TEXT);
+    }
+
+    /**
+     * A shared link is looked up and downloaded straight away (an artist asks first);
+     * shared text without a link is searched for.
+     */
+    private void handleSharedText(Intent intent) {
+        String text = sharedText(intent);
+        if (text == null || text.isBlank() || engineFailed) {
+            return;
+        }
+        Optional<String> link = Links.find(text);
+        setQuery(link.orElse(text.trim()));
+        if (link.isPresent()) {
+            resolveLink(link.get(), true);
+        } else {
+            search();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (downloader == null) {
+            return; // finished in onCreate to show the first-run setup
+        }
+        // Settings may have changed the cookies; the engine picks them up on its next call
+        downloader.setCookies(preferences.cookieSource());
     }
 
     private void bindViews() {
@@ -221,9 +298,24 @@ public class MainActivity extends AppCompatActivity {
         return SearchType.SONG;
     }
 
+    private String query() {
+        return searchField.getText() == null ? "" : searchField.getText().toString().trim();
+    }
+
+    private void setQuery(String text) {
+        settingQuery = true;
+        searchField.setText(text);
+        searchField.setSelection(text.length());
+        settingQuery = false;
+    }
+
     private void search() {
-        String query = searchField.getText() == null ? "" : searchField.getText().toString().trim();
+        String query = query();
         if (query.isEmpty() || engineFailed) {
+            return;
+        }
+        if (Links.isLink(query)) {
+            resolveLink(query, false);
             return;
         }
         hideKeyboard();
@@ -262,6 +354,82 @@ public class MainActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    /**
+     * Looks up a link and shows what it points to as the only result.
+     *
+     * @param download start downloading it right away (for links shared from other apps)
+     */
+    private void resolveLink(String link, boolean download) {
+        if (engineFailed) {
+            return;
+        }
+        hideKeyboard();
+        int op = ++searchOperation;
+        hasSearched = true;
+        searchBusy.setVisibility(View.VISIBLE);
+
+        searchWorker.execute(() -> {
+            try {
+                SearchResult found = downloader.resolveLink(link);
+                ui(() -> {
+                    if (op == searchOperation) {
+                        finishSearch();
+                        results.submit(List.of(found));
+                        resultsView.scrollToPosition(0);
+                        message.setVisibility(View.GONE);
+                        if (download) {
+                            onDownloadClicked(found);
+                        }
+                    }
+                });
+            } catch (MuzlibException e) {
+                ui(() -> {
+                    if (op == searchOperation) {
+                        finishSearch();
+                        results.submit(new ArrayList<>());
+                        showLinkError(e);
+                    }
+                });
+            }
+        });
+    }
+
+    private void showLinkError(MuzlibException e) {
+        switch (e.getKind()) {
+            case UNSUPPORTED_LINK:
+                showMessage(R.drawable.ic_link, getString(R.string.link_unsupported), getString(R.string.link_hint));
+                break;
+            case INVALID_LINK:
+                showMessage(R.drawable.ic_link, getString(R.string.link_invalid), e.getMessage());
+                break;
+            default:
+                showMessage(R.drawable.ic_warning, getString(R.string.search_failed), e.getMessage());
+        }
+    }
+
+    /** Pasting a link into the search field looks it up at once, without pressing search. */
+    private final class PasteWatcher implements TextWatcher {
+        private boolean pastedLink;
+
+        @Override
+        public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+        }
+
+        @Override
+        public void onTextChanged(CharSequence s, int start, int before, int count) {
+            // A paste inserts the whole link at once; typing adds a character or a word
+            pastedLink = !settingQuery && count > 1 && count == s.length() && Links.isLink(s.toString());
+        }
+
+        @Override
+        public void afterTextChanged(Editable s) {
+            if (pastedLink) {
+                pastedLink = false;
+                searchField.post(MainActivity.this::search);
+            }
+        }
     }
 
     private void finishSearch() {
@@ -372,7 +540,8 @@ public class MainActivity extends AppCompatActivity {
         int completed;
         float trackFraction;
         volatile int lastTrackPercent = -1;
-        File lastDownloaded;
+        /** A file path (app storage) or content URI (chosen folder). */
+        String lastDownloaded;
         final List<String> failures = new ArrayList<>();
 
         DownloadRun(SearchResult result) {
@@ -422,7 +591,7 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void onTrackDownloaded(String title, String path) {
             ui(() -> {
-                lastDownloaded = new File(path);
+                lastDownloaded = path;
                 advance();
             });
         }
@@ -508,7 +677,9 @@ public class MainActivity extends AppCompatActivity {
         if (download == null || download.lastDownloaded == null) {
             return;
         }
-        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".files", download.lastDownloaded);
+        String location = download.lastDownloaded;
+        Uri uri = location.startsWith("content:") ? Uri.parse(location)
+                : FileProvider.getUriForFile(this, getPackageName() + ".files", new File(location));
         Intent intent = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "audio/*")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -530,7 +701,9 @@ public class MainActivity extends AppCompatActivity {
         }
         searchWorker.shutdownNow();
         downloadWorker.shutdownNow();
-        thumbnails.shutdown();
+        if (thumbnails != null) {
+            thumbnails.shutdown();
+        }
         super.onDestroy();
     }
 }

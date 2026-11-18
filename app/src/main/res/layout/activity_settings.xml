@@ -84,7 +84,12 @@
                     android:layout_height="2dp"
                     android:background="?attr/colorSurface" />
 
-                <LinearLayout style="@style/Muzlib.SettingsRow">
+                <LinearLayout
+                    android:id="@+id/row_library"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
@@ -101,11 +106,148 @@
 
                         <TextView
                             android:id="@+id/library_folder_summary"
+                            style="@style/Muzlib.SettingsSummary" />
+
+                        <TextView
                             style="@style/Muzlib.SettingsSummary"
-                            android:textIsSelectable="true" />
+                            android:layout_marginTop="2dp"
+                            android:text="@string/library_folder_change"
+                            android:textAppearance="?attr/textAppearanceBodySmall" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                style="@style/Muzlib.SettingsHeader"
+                android:text="@string/settings_account" />
+
+            <LinearLayout style="@style/Muzlib.SettingsGroup">
+
+                <LinearLayout
+                    android:id="@+id/row_cookies"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_cookie" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/cookies" />
+                        <TextView
+                            android:id="@+id/cookies_summary"
+                            style="@style/Muzlib.SettingsSummary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="?attr/colorSurface" />
+
+                <LinearLayout
+                    android:id="@+id/row_sign_in"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_account" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/sign_in" />
+                        <TextView
+                            style="@style/Muzlib.SettingsSummary"
+                            android:text="@string/sign_in_summary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="?attr/colorSurface" />
+
+                <LinearLayout
+                    android:id="@+id/row_import"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_file_open" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/import_cookies" />
+                        <TextView
+                            style="@style/Muzlib.SettingsSummary"
+                            android:text="@string/import_cookies_summary" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/remove_divider"
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:background="?attr/colorSurface" />
+
+                <LinearLayout
+                    android:id="@+id/row_remove"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_logout" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/remove_cookies" />
+                        <TextView
+                            style="@style/Muzlib.SettingsSummary"
+                            android:text="@string/remove_cookies_summary" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="8dp"
+                android:text="@string/cookies_note"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
 
             <TextView
                 style="@style/Muzlib.SettingsHeader"

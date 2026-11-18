@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- The music library (getExternalFilesDir(DIRECTORY_MUSIC)), shared with music players -->
+    <!-- The music library in app storage (getExternalFilesDir(DIRECTORY_MUSIC)), shared with music players.
+         Tracks in a folder the user chose already have content URIs. -->
     <external-files-path
         name="music"
         path="Music/" />

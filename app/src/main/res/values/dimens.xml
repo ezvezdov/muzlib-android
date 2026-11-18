@@ -2,4 +2,6 @@
 <resources>
     <dimen name="cover_radius">8dp</dimen>
     <dimen name="cover_radius_round">28dp</dimen>
+    <dimen name="card_stroke">1dp</dimen>
+    <dimen name="card_stroke_checked">2dp</dimen>
 </resources>

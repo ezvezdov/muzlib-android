@@ -8,6 +8,7 @@ import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 import com.ezvezdov.muzlib.core.AudioFormat;
+import com.ezvezdov.muzlib.core.CookieSource;
 import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
 import com.ezvezdov.muzlib.core.MusicDownloader;
@@ -43,6 +44,10 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     private final ExecutorService pythonThread =
             Executors.newSingleThreadExecutor(r -> new Thread(r, "muzlib-python"));
     private PyObject bridge;
+    /** What the UI asked for; applied by the Python thread before its next call. */
+    private volatile CookieSource wantedCookies = CookieSource.NONE;
+    /** What the bridge currently uses (Python thread only); null until first applied. */
+    private CookieSource appliedCookies;
 
     /** @param libraryDir folder the music library is stored in */
     public ChaquopyMuzlibAdapter(Context context, File libraryDir) {
@@ -56,11 +61,38 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     }
 
     @Override
+    public void setCookies(CookieSource source) {
+        // Not on the Python thread: that would wait for a running download to finish
+        wantedCookies = source;
+    }
+
+    /** Hands a changed cookie choice to the bridge. Python thread only. */
+    private void applyCookies() throws MuzlibException {
+        CookieSource wanted = wantedCookies;
+        if (wanted.equals(appliedCookies)) {
+            return;
+        }
+        String kind;
+        String path = "";
+        if (wanted instanceof CookieSource.FromFile fromFile) {
+            kind = "FILE";
+            path = fromFile.file().getAbsolutePath();
+        } else if (wanted instanceof CookieSource.Included) {
+            kind = "INCLUDED";
+        } else {
+            kind = "NONE";
+        }
+        call("set_cookies", kind, path);
+        appliedCookies = wanted;
+    }
+
+    @Override
     public List<SearchResult> search(SearchType type, String artist, String title) throws MuzlibException {
         return onPythonThread(() -> doSearch(type, artist, title));
     }
 
     private List<SearchResult> doSearch(SearchType type, String artist, String title) throws MuzlibException {
+        applyCookies();
         PyObject response = call("search", type.name(), artist, title == null ? "" : title);
         List<SearchResult> results = new ArrayList<>();
         for (PyObject item : response.callAttr("get", "results").asList()) {
@@ -71,6 +103,16 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     }
 
     @Override
+    public SearchResult resolveLink(String link) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            PyObject item = call("resolve_link", link).callAttr("get", "result");
+            return new SearchResult(item(item, "id"), SearchType.valueOf(item(item, "type")), item(item, "title"),
+                    item(item, "name"), item(item, "artists"), item(item, "album"), item(item, "thumbnail"));
+        });
+    }
+
+    @Override
     public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
         return onPythonThread(() -> doDownload(result, format, listener));
@@ -78,6 +120,7 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
     private DownloadSummary doDownload(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
+        applyCookies();
         PyObject counts = call("download", result.id(), format.name(), new Callbacks(listener));
         return new DownloadSummary(
                 counts.callAttr("get", "downloaded").toInt(),
@@ -149,6 +192,10 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 return MuzlibException.Kind.LIBRARY;
             case "service":
                 return MuzlibException.Kind.SERVICE;
+            case "invalid_link":
+                return MuzlibException.Kind.INVALID_LINK;
+            case "unsupported_link":
+                return MuzlibException.Kind.UNSUPPORTED_LINK;
             default:
                 return MuzlibException.Kind.UNEXPECTED;
         }
