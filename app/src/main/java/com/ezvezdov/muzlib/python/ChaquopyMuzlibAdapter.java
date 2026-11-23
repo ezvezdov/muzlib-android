@@ -139,7 +139,8 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
             applyCookies();
             PyObject response = call("artist_page", artist.id());
             return new ArtistPage(ranked(response, "albums", SearchType.ALBUM),
-                    ranked(response, "singles", SearchType.ALBUM), ranked(response, "songs", SearchType.SONG));
+                    ranked(response, "singles", SearchType.ALBUM), ranked(response, "songs", SearchType.SONG),
+                    item(response, "image"));
         });
     }
 

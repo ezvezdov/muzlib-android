@@ -70,6 +70,9 @@ final class CarouselRow extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         view.findViewById(R.id.carousel_see_all).setOnClickListener(v -> onSeeAll.run());
         RecyclerView list = view.findViewById(R.id.carousel_list);
         list.setLayoutManager(new LinearLayoutManager(parent.getContext(), LinearLayoutManager.HORIZONTAL, false));
+        // Only sideways: a vertical swipe starting on the carousel must scroll the page (and
+        // collapse a header above it) as if it started anywhere else
+        list.setNestedScrollingEnabled(false);
         list.setAdapter(covers);
         return new RecyclerView.ViewHolder(view) {
         };

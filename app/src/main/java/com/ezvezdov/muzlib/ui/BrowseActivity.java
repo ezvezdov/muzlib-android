@@ -21,18 +21,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
-import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.Ranked;
-import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
-import com.google.android.material.shape.RelativeCornerSize;
-import com.google.android.material.shape.ShapeAppearanceModel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,16 +36,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * An album's page (its songs, numbered) or an artist's page, like in music apps: carousels of
- * their "Albums & EPs" and "Singles" (big covers) and a list of their songs, all in the order
- * chosen here or on "See all". Songs open their details, releases their album page; anything can be
- * downloaded on its own, or everything at once with "Download all". The download queue is at
- * the bottom, as on the search screen.
+ * An album's page, like in music apps: its cover and name, "Download all", and its songs,
+ * numbered. Songs open their details and can be downloaded one by one. The download queue is
+ * at the bottom, as on the search screen. Artists have their own page ({@link ArtistActivity}).
  */
 public class BrowseActivity extends AppCompatActivity {
 
-    /** Opens the page of an album or an artist. */
+    /** Opens the page of an album, or of an artist ({@link ArtistActivity}). */
     static void open(Context context, SearchResult result) {
+        if (result.type() == SearchType.ARTIST) {
+            ArtistActivity.open(context, result);
+            return;
+        }
         context.startActivity(ResultIntents.put(new Intent(context, BrowseActivity.class), result));
     }
 
@@ -57,7 +55,6 @@ public class BrowseActivity extends AppCompatActivity {
     private MusicDownloader downloader;
     private ThumbnailLoader thumbnails;
     private QueueSheet queueSheet;
-    private Preferences preferences;
     private SearchResult page;
     private View root;
     private RecyclerView list;
@@ -65,28 +62,18 @@ public class BrowseActivity extends AppCompatActivity {
     private final Header header = new Header();
     /** An album's songs, or an artist's songs. */
     private ResultsAdapter songs;
-    private CarouselRow albums;
-    private CarouselRow singles;
-    /** "Songs", on an artist page. */
-    private ListRows.Title songsTitle;
-    /** The order of an artist's albums, singles and songs (shared with "See all"). */
-    private ListRows.Sort sortRow;
-    /** The artist page as loaded, and the order its carousels are shown in. */
-    private ArtistPage artistPage;
-    private ReleaseSort shownSort;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         page = ResultIntents.get(getIntent());
-        if (page == null || page.type() == SearchType.SONG) {
+        if (page == null || page.type() != SearchType.ALBUM) {
             finish();
             return;
         }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_browse);
         downloader = ((MuzlibApplication) getApplication()).downloader();
-        preferences = new Preferences(this);
         thumbnails = new ThumbnailLoader();
         root = findViewById(R.id.main);
         list = findViewById(R.id.browse_list);
@@ -96,21 +83,8 @@ public class BrowseActivity extends AppCompatActivity {
         queueSheet = new QueueSheet(this, root, thumbnails);
         songs = new ResultsAdapter(thumbnails, queueSheet::add, this::onRowOpened);
         list.setLayoutManager(new LinearLayoutManager(this));
-        if (page.type() == SearchType.ALBUM) {
-            songs.setNumbered(true);
-            list.setAdapter(new ConcatAdapter(header, songs));
-        } else {
-            albums = new CarouselRow(getString(R.string.section_albums), thumbnails, this::onRowOpened,
-                    () -> ReleaseListActivity.open(this, page, ReleaseListActivity.ALBUMS));
-            singles = new CarouselRow(getString(R.string.section_singles), thumbnails, this::onRowOpened,
-                    () -> ReleaseListActivity.open(this, page, ReleaseListActivity.SINGLES));
-            songsTitle = new ListRows.Title(getString(R.string.section_songs));
-            sortRow = new ListRows.Sort(page.name(), preferences::releaseSort, sort -> {
-                preferences.setReleaseSort(sort);
-                showArtist();
-            });
-            list.setAdapter(new ConcatAdapter(header, sortRow, albums, singles, songsTitle, songs));
-        }
+        songs.setNumbered(true);
+        list.setAdapter(new ConcatAdapter(header, songs));
         queueSheet.setOnQueueChanged(songs::setQueue);
         queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -144,15 +118,6 @@ public class BrowseActivity extends AppCompatActivity {
         toolbar.getMenu().findItem(R.id.action_open_youtube_music).setVisible(hasLink);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // "See all" may have changed the order the carousels follow
-        if (artistPage != null && shownSort != preferences.releaseSort()) {
-            showArtist();
-        }
-    }
-
     /** A song opens its details; a release opens its album page. */
     private void onRowOpened(SearchResult result) {
         if (result.type() == SearchType.SONG) {
@@ -167,26 +132,14 @@ public class BrowseActivity extends AppCompatActivity {
         header.status(getString(R.string.browse_loading), null);
         worker.execute(() -> {
             try {
-                if (page.type() == SearchType.ALBUM) {
-                    List<SearchResult> tracks = downloader.tracks(page);
-                    runOnUiThread(() -> {
-                        if (!isDestroyed()) {
-                            busy.setVisibility(View.INVISIBLE);
-                            songs.submit(tracks);
-                            header.loadedAlbum(tracks.size());
-                        }
-                    });
-                } else {
-                    ArtistPage found = downloader.artistPage(page);
-                    ArtistPages.put(page.id(), found);
-                    runOnUiThread(() -> {
-                        if (!isDestroyed()) {
-                            busy.setVisibility(View.INVISIBLE);
-                            artistPage = found;
-                            showArtist();
-                        }
-                    });
-                }
+                List<SearchResult> tracks = downloader.tracks(page);
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) {
+                        busy.setVisibility(View.INVISIBLE);
+                        songs.submit(tracks);
+                        header.loadedAlbum(tracks.size());
+                    }
+                });
             } catch (MuzlibException e) {
                 runOnUiThread(() -> {
                     if (!isDestroyed()) {
@@ -196,17 +149,6 @@ public class BrowseActivity extends AppCompatActivity {
                 });
             }
         });
-    }
-
-    private void showArtist() {
-        shownSort = preferences.releaseSort();
-        ArtistPage sorted = artistPage.sorted(shownSort);
-        albums.submit(results(sorted.albums()));
-        singles.submit(results(sorted.singles()));
-        songs.submit(results(sorted.songs()));
-        songsTitle.setVisible(!sorted.songs().isEmpty());
-        sortRow.setVisible(sorted.releaseCount() > 1);
-        header.loadedArtist(sorted.albums().size(), sorted.singles().size(), sorted.songs().size());
     }
 
     static List<SearchResult> results(List<Ranked> items) {
@@ -241,7 +183,7 @@ public class BrowseActivity extends AppCompatActivity {
 
     /** The page's header, as the list's first row so it scrolls away with it. */
     private final class Header extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        /** "Daft Punk • 14 songs" or "12 albums & EPs • 25 singles", once loaded. */
+        /** "Daft Punk • 14 songs", once loaded. */
         private String summary;
         private boolean loaded;
         private String status;
@@ -256,13 +198,6 @@ public class BrowseActivity extends AppCompatActivity {
         void loadedAlbum(int songCount) {
             summary = join(page.artists(), getResources().getQuantityString(R.plurals.browse_songs, songCount, songCount));
             finish(songCount);
-        }
-
-        void loadedArtist(int albumCount, int singleCount, int songCount) {
-            summary = join(
-                    albumCount > 0 ? getResources().getQuantityString(R.plurals.browse_albums, albumCount, albumCount) : "",
-                    singleCount > 0 ? getResources().getQuantityString(R.plurals.browse_singles, singleCount, singleCount) : "");
-            finish(albumCount + singleCount + songCount);
         }
 
         private void finish(int count) {
@@ -282,11 +217,6 @@ public class BrowseActivity extends AppCompatActivity {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_browse_header, parent, false);
             ShapeableImageView cover = view.findViewById(R.id.browse_cover);
-            if (page.type() == SearchType.ARTIST) {
-                // Artists get round pictures, as in the result list
-                cover.setShapeAppearanceModel(ShapeAppearanceModel.builder()
-                        .setAllCornerSizes(new RelativeCornerSize(0.5f)).build());
-            }
             thumbnails.load(page.thumbnailUrl(), cover::setImageBitmap);
             ((TextView) view.findViewById(R.id.browse_name)).setText(page.name());
             view.findViewById(R.id.browse_download_all).setOnClickListener(v -> queueSheet.add(page));
@@ -299,7 +229,7 @@ public class BrowseActivity extends AppCompatActivity {
             View view = holder.itemView;
             TextView summaryView = view.findViewById(R.id.browse_summary);
             String text = summary != null ? summary
-                    : page.type() == SearchType.ALBUM ? page.artists() : getString(R.string.type_artist);
+                    : page.artists();
             summaryView.setText(text);
             summaryView.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
 

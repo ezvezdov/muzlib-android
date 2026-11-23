@@ -167,12 +167,16 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
-    <plurals name="browse_albums">
-        <item quantity="one">%d album or EP</item>
-        <item quantity="other">%d albums &amp; EPs</item>
+    <plurals name="artist_albums">
+        <item quantity="one">%d Album or EP</item>
+        <item quantity="other">%d Albums &amp; EPs</item>
     </plurals>
-    <plurals name="browse_singles">
-        <item quantity="one">%d single</item>
-        <item quantity="other">%d singles</item>
+    <plurals name="artist_singles">
+        <item quantity="one">%d Single</item>
+        <item quantity="other">%d Singles</item>
+    </plurals>
+    <plurals name="artist_songs">
+        <item quantity="one">%d Song</item>
+        <item quantity="other">%d Songs</item>
     </plurals>
 </resources>

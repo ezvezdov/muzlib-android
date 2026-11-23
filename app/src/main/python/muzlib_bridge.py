@@ -8,6 +8,7 @@ failures are returned as {"error": kind, "message": text}, with kind one of
 
 import logging
 import os
+import re
 import threading
 import traceback
 
@@ -87,6 +88,23 @@ def _info(result: dict) -> str:
     if kind == "Single":
         return year
     return f"{kind} • {year}" if kind and year else kind or year
+
+
+def _artist_picture(result: dict, details: dict) -> str:
+    """A large picture of the artist, for the top of the artist page.
+
+    The artist page itself only has a wide banner (1080 x 450), which a tall header must
+    crop heavily. Search results have the artist's square photo, small; Google's image
+    server serves any size of it, so a 1080 x 1080 copy is asked for. Without a square
+    photo (e.g. an artist opened from a link) the banner is used.
+    """
+    square = [t for t in result.get("thumbnails") or [] if t.get("width") and t.get("width") == t.get("height")]
+    if square:
+        url = max(square, key=lambda t: t["width"]).get("url", "")
+        if re.search(r"=w\d+-h\d+", url):
+            return re.sub(r"=w\d+-h\d+", "=w1080-h1080", url)
+    banners = sorted(details.get("thumbnails") or [], key=lambda t: t.get("width", 0))
+    return banners[-1].get("url", "") if banners else ""
 
 
 def _year(value) -> int:
@@ -311,7 +329,7 @@ class Bridge:
         {"id", "title", "name", "artists", "album", "thumbnail", "info", "link",
         "year" (int, 0 if unknown), "popularity" (0 = most popular)}, songs are like
         search results with the same "year" (their album's, if it's one of the artist's
-        releases) and "popularity"; or an error dict.
+        releases) and "popularity"; "image" is the artist's largest picture. Or an error dict.
         """
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
@@ -345,7 +363,8 @@ class Bridge:
                 item["year"] = _year(release.get("year"))
                 item["popularity"] = int(release.get("popularity", 0))
                 (singles if single else albums).append(item)
-            return {"albums": albums, "singles": singles, "songs": songs}
+            return {"albums": albums, "singles": singles, "songs": songs,
+                    "image": _artist_picture(found[1], details)}
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:

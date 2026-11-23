@@ -81,7 +81,7 @@ public class ReleaseSortTest {
                 "Homework", "", "", ""), 1997, 0);
         Ranked newerSong = new Ranked(new SearchResult("SONG:b", SearchType.SONG, "b", "Get Lucky", "Daft Punk",
                 "RAM", "", "", ""), 2013, 1);
-        ArtistPage page = new ArtistPage(RELEASES, List.of(), List.of(song, newerSong));
+        ArtistPage page = new ArtistPage(RELEASES, List.of(), List.of(song, newerSong), "");
 
         ArtistPage sorted = page.sorted(ReleaseSort.NEWEST);
 

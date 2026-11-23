@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top of an artist page: their picture as a rounded card, their name in big letters, count
+     pills, one row with "Download all" and the sort button, and a status
+     line while loading or after an error -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <!-- Height follows the picture's shape (ArtistActivity) -->
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/artist_picture"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/artist_picture_height"
+        android:background="?attr/colorSurfaceContainerHighest"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.ExtraLarge" />
+
+    <TextView
+        android:id="@+id/artist_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="16dp"
+        android:accessibilityHeading="true"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:paddingHorizontal="8dp"
+        android:textAppearance="@style/Muzlib.ArtistName" />
+
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/artist_counts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:chipSpacingHorizontal="8dp"
+        app:chipSpacingVertical="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/artist_download_all"
+            style="@style/Widget.Material3.Button.Icon"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="1"
+            android:enabled="false"
+            android:text="@string/download_all"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            app:cornerRadius="32dp"
+            app:icon="@drawable/ic_download"
+            app:iconGravity="textStart" />
+
+        <!-- How the albums, singles and songs below are sorted, e.g. "Year ↓" -->
+        <Button
+            android:id="@+id/artist_sort"
+            style="@style/Widget.Material3.Button.TonalButton.Icon"
+            android:layout_width="wrap_content"
+            android:layout_height="64dp"
+            android:layout_marginStart="12dp"
+            android:textAppearance="?attr/textAppearanceTitleSmall"
+            android:visibility="gone"
+            app:cornerRadius="32dp"
+            app:icon="@drawable/ic_arrow_downward"
+            app:iconGravity="end" />
+    </LinearLayout>
+
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/artist_busy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/artist_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/artist_copy_error"
+        style="@style/Widget.Material3.Button.TonalButton.Icon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:text="@string/copy_error"
+        android:visibility="gone"
+        app:icon="@drawable/ic_content_copy" />
+</LinearLayout>

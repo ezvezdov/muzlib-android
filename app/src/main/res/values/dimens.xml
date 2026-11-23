@@ -4,4 +4,6 @@
     <dimen name="cover_radius_round">28dp</dimen>
     <dimen name="card_stroke">1dp</dimen>
     <dimen name="card_stroke_checked">2dp</dimen>
+    <!-- How tall the artist picture card is until it loads (then it follows the picture's shape) -->
+    <dimen name="artist_picture_height">360dp</dimen>
 </resources>

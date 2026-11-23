@@ -30,6 +30,12 @@
         <item name="waveAmplitude">0dp</item>
     </style>
 
+    <!-- The artist's name over their picture: big and bold, like music players -->
+    <style name="Muzlib.ArtistName" parent="TextAppearance.Material3.DisplayMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
     <!-- Settings-style group: rounded container with rows inside (Android 16 Settings) -->
     <style name="Muzlib.SettingsGroup" parent="">
         <item name="android:layout_width">match_parent</item>

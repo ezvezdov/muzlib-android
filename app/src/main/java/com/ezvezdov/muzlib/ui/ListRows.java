@@ -98,9 +98,12 @@ final class ListRows {
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            Context context = holder.itemView.getContext();
-            MaterialButton button = holder.itemView.findViewById(R.id.sort_button);
-            ReleaseSort sort = current.get();
+            show(holder.itemView.findViewById(R.id.sort_button), current.get());
+        }
+
+        /** Shows an order on a sort button: the field and an arrow for the direction. */
+        static void show(MaterialButton button, ReleaseSort sort) {
+            Context context = button.getContext();
             String field = SortSheet.label(context, sort.field());
             button.setText(field);
             button.setIconResource(sort.descending() ? R.drawable.ic_arrow_downward : R.drawable.ic_arrow_upward);

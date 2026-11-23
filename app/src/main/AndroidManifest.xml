@@ -51,9 +51,13 @@
             android:exported="false"
             android:parentActivityName=".ui.MainActivity" />
         <activity
+            android:name=".ui.ArtistActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+        <activity
             android:name=".ui.ReleaseListActivity"
             android:exported="false"
-            android:parentActivityName=".ui.BrowseActivity" />
+            android:parentActivityName=".ui.ArtistActivity" />
         <activity
             android:name=".ui.LibrarySetupActivity"
             android:exported="false" />
