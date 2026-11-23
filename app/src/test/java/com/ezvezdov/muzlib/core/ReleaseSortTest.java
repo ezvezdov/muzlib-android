@@ -9,22 +9,22 @@ import java.util.List;
 
 public class ReleaseSortTest {
 
-    private static Release release(String name, int year, int popularity) {
-        return new Release(new SearchResult("ALBUM:" + name, SearchType.ALBUM, name, name, "Daft Punk", "", "", "", ""),
+    private static Ranked release(String name, int year, int popularity) {
+        return new Ranked(new SearchResult("ALBUM:" + name, SearchType.ALBUM, name, name, "Daft Punk", "", "", "", ""),
                 year, popularity);
     }
 
-    private static final List<Release> RELEASES = List.of(
+    private static final List<Ranked> RELEASES = List.of(
             release("Homework", 1997, 3),
             release("Random Access Memories", 2013, 0),
             release("Discovery", 2001, 1),
             release("Unknown", 0, 4),
             release("Alive 2007", 2007, 2));
 
-    private static List<String> names(List<Release> releases) {
+    private static List<String> names(List<Ranked> releases) {
         List<String> names = new ArrayList<>();
-        for (Release release : releases) {
-            names.add(release.album().name());
+        for (Ranked release : releases) {
+            names.add(release.result().name());
         }
         return names;
     }
@@ -55,7 +55,7 @@ public class ReleaseSortTest {
 
     @Test
     public void alphabeticalOrderIgnoresCaseAndKnowsOtherAlphabets() {
-        List<Release> releases = List.of(release("ужас", 2020, 0), release("Zebra", 2020, 1),
+        List<Ranked> releases = List.of(release("ужас", 2020, 0), release("Zebra", 2020, 1),
                 release("apple", 2020, 2), release("Банк", 2020, 3));
         List<String> sorted = names(ReleaseSort.A_TO_Z.sort(releases));
         assertEquals(List.of("apple", "Zebra"), sorted.subList(0, 2));
@@ -64,14 +64,38 @@ public class ReleaseSortTest {
 
     @Test
     public void sameYearKeepsPopularityOrder() {
-        List<Release> releases = List.of(release("B", 2005, 5), release("A", 2005, 1));
+        List<Ranked> releases = List.of(release("B", 2005, 5), release("A", 2005, 1));
         assertEquals(List.of("A", "B"), names(ReleaseSort.NEWEST.sort(releases)));
     }
 
     @Test
     public void sortingLeavesTheGivenListAlone() {
-        List<Release> releases = new ArrayList<>(RELEASES);
+        List<Ranked> releases = new ArrayList<>(RELEASES);
         ReleaseSort.A_TO_Z.sort(releases);
         assertEquals(RELEASES, releases);
+    }
+
+    @Test
+    public void anArtistPageSortsAlbumsSinglesAndSongs() {
+        Ranked song = new Ranked(new SearchResult("SONG:a", SearchType.SONG, "a", "Around the World", "Daft Punk",
+                "Homework", "", "", ""), 1997, 0);
+        Ranked newerSong = new Ranked(new SearchResult("SONG:b", SearchType.SONG, "b", "Get Lucky", "Daft Punk",
+                "RAM", "", "", ""), 2013, 1);
+        ArtistPage page = new ArtistPage(RELEASES, List.of(), List.of(song, newerSong));
+
+        ArtistPage sorted = page.sorted(ReleaseSort.NEWEST);
+
+        assertEquals(List.of("Get Lucky", "Around the World"), names(sorted.songs()));
+        assertEquals("Random Access Memories", sorted.albums().get(0).result().name());
+    }
+
+    @Test
+    public void everyOrderIsAFieldAndADirection() {
+        for (ReleaseSort sort : ReleaseSort.values()) {
+            assertEquals(sort, ReleaseSort.of(sort.field(), sort.descending()));
+        }
+        assertEquals(ReleaseSort.NEWEST, ReleaseSort.of(ReleaseSort.Field.YEAR, true));
+        assertEquals(ReleaseSort.MOST_POPULAR, ReleaseSort.of(ReleaseSort.Field.POPULARITY, true));
+        assertEquals(ReleaseSort.A_TO_Z, ReleaseSort.of(ReleaseSort.Field.NAME, false));
     }
 }

@@ -89,6 +89,12 @@ def _info(result: dict) -> str:
     return f"{kind} • {year}" if kind and year else kind or year
 
 
+def _year(value) -> int:
+    """A year as a number, or 0 if unknown."""
+    text = str(value or "")
+    return int(text) if text.isdigit() else 0
+
+
 def _artist_names(result: dict) -> str:
     return ", ".join(artist["name"] for artist in result.get("artists") or [])
 
@@ -297,13 +303,15 @@ class Bridge:
             return SearchType.SONG, {"videoId": native, "title": ""}
         return None
 
-    def list_releases(self, result_id: str):
-        """An artist's albums (and EPs) and singles, each newest first, kept for list_tracks()
-        and download().
+    def artist_page(self, result_id: str):
+        """An artist page: their albums (and EPs), singles and songs, kept for list_tracks()
+        and download(). The artist is looked up once for all three.
 
-        Returns {"albums": [...], "singles": [...]}, each item {"id", "title", "name",
-        "artists", "album", "thumbnail", "info", "link", "year" (int, 0 if unknown),
-        "popularity" (0 = most popular)}, or an error dict.
+        Returns {"albums": [...], "singles": [...], "songs": [...]}: releases are
+        {"id", "title", "name", "artists", "album", "thumbnail", "info", "link",
+        "year" (int, 0 if unknown), "popularity" (0 = most popular)}, songs are like
+        search results with the same "year" (their album's, if it's one of the artist's
+        releases) and "popularity"; or an error dict.
         """
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
@@ -317,18 +325,27 @@ class Bridge:
             return _error("library", e)
         except Exception as e:
             return _error("unexpected", e)
-        if not hasattr(ml, "list_releases"):
-            return _error("unexpected", RuntimeError("This muzlib version can't list an artist's releases"))
+        if not hasattr(ml, "list_artist_songs"):
+            return _error("unexpected", RuntimeError("This muzlib version can't show artist pages"))
         try:
+            details = ml.ytmusic.get_artist(found[1]["browseId"])
+            releases = ml.list_releases(found[1], details)
+            # A song's year is its album's: the artist's songs list doesn't give years
+            years = {release["browseId"]: release.get("year") for release in releases}
+            songs = []
+            for rank, song in enumerate(ml.list_artist_songs(found[1], details)):
+                item = self._keep(ml, SearchType.SONG, dict(song))
+                item["year"] = _year(years.get((song.get("album") or {}).get("id")))
+                item["popularity"] = rank  # the songs list is most popular first
+                songs.append(item)
             albums, singles = [], []
-            for release in ml.list_releases(found[1]):
+            for release in releases:
                 single = release.get("type") == "Single"
                 item = self._keep(ml, SearchType.ALBUM, dict(release), with_info=True)
-                year = str(release.get("year") or "")
-                item["year"] = int(year) if year.isdigit() else 0
+                item["year"] = _year(release.get("year"))
                 item["popularity"] = int(release.get("popularity", 0))
                 (singles if single else albums).append(item)
-            return {"albums": albums, "singles": singles}
+            return {"albums": albums, "singles": singles, "songs": songs}
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:

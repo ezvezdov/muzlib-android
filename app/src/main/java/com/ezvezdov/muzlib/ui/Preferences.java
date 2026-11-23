@@ -79,7 +79,7 @@ final class Preferences {
         };
     }
 
-    /** How artist pages sort albums and singles; newest first until changed. */
+    /** How artist pages sort albums, singles and songs; newest first until changed. */
     ReleaseSort releaseSort() {
         try {
             return ReleaseSort.valueOf(prefs.getString(RELEASE_SORT, ReleaseSort.NEWEST.name()));

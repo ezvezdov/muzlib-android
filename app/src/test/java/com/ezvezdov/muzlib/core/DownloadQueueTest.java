@@ -68,7 +68,7 @@ public class DownloadQueueTest {
         }
 
         @Override
-        public ArtistReleases releases(SearchResult artist) {
+        public ArtistPage artistPage(SearchResult artist) {
             throw new UnsupportedOperationException();
         }
 

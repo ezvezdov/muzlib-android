@@ -54,13 +54,13 @@ public interface MusicDownloader {
     List<SearchResult> tracks(SearchResult result) throws MuzlibException;
 
     /**
-     * Lists an artist's albums and singles, for an artist page (see {@link ReleaseSort}).
+     * Loads an artist page: their albums and singles (see {@link ReleaseSort}) and songs.
      *
      * @param artist an {@link SearchType#ARTIST} result returned by this instance
-     * @return {@link SearchType#ALBUM} results, with {@link SearchResult#info()} like
-     *         "EP • 2013" for albums and "2013" for singles
+     * @return releases as {@link SearchType#ALBUM} results, with {@link SearchResult#info()}
+     *         like "EP • 2013" for albums and "2013" for singles, and the artist's songs
      */
-    ArtistReleases releases(SearchResult artist) throws MuzlibException;
+    ArtistPage artistPage(SearchResult artist) throws MuzlibException;
 
     /**
      * Looks up what a link points to (a song, an album or an artist), so it can be

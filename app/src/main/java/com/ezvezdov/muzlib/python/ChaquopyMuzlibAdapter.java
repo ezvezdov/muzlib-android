@@ -7,14 +7,14 @@ import com.chaquo.python.PyException;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
-import com.ezvezdov.muzlib.core.ArtistReleases;
+import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.AudioFormat;
 import com.ezvezdov.muzlib.core.CookieSource;
 import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
-import com.ezvezdov.muzlib.core.Release;
+import com.ezvezdov.muzlib.core.Ranked;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.ezvezdov.muzlib.core.Stage;
@@ -134,20 +134,21 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     }
 
     @Override
-    public ArtistReleases releases(SearchResult artist) throws MuzlibException {
+    public ArtistPage artistPage(SearchResult artist) throws MuzlibException {
         return onPythonThread(() -> {
             applyCookies();
-            PyObject response = call("list_releases", artist.id());
-            return new ArtistReleases(albums(response, "albums"), albums(response, "singles"));
+            PyObject response = call("artist_page", artist.id());
+            return new ArtistPage(ranked(response, "albums", SearchType.ALBUM),
+                    ranked(response, "singles", SearchType.ALBUM), ranked(response, "songs", SearchType.SONG));
         });
     }
 
-    private static List<Release> albums(PyObject response, String key) {
-        List<Release> albums = new ArrayList<>();
+    private static List<Ranked> ranked(PyObject response, String key, SearchType type) {
+        List<Ranked> items = new ArrayList<>();
         for (PyObject item : response.callAttr("get", key).asList()) {
-            albums.add(new Release(result(item, SearchType.ALBUM), number(item, "year"), number(item, "popularity")));
+            items.add(new Ranked(result(item, type), number(item, "year"), number(item, "popularity")));
         }
-        return albums;
+        return items;
     }
 
     private static int number(PyObject dict, String key) {

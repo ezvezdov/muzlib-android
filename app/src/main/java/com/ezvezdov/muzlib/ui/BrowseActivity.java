@@ -9,9 +9,9 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.TextView;
 
+import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.activity.EdgeToEdge;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -21,15 +21,14 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
-import com.ezvezdov.muzlib.core.ArtistReleases;
-import com.ezvezdov.muzlib.core.Release;
-import com.ezvezdov.muzlib.core.ReleaseSort;
+import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
+import com.ezvezdov.muzlib.core.Ranked;
+import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.shape.RelativeCornerSize;
@@ -41,10 +40,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * An album's page (its songs, numbered) or an artist's page (their "Albums & EPs" and
- * "Singles", each newest first), like in music apps. Songs open their details, releases open their album page; every row can be
- * downloaded on its own, or everything at once with "Download all". The download queue is
- * at the bottom, as on the search screen.
+ * An album's page (its songs, numbered) or an artist's page, like in music apps: carousels of
+ * their "Albums & EPs" and "Singles" (big covers) and a list of their songs, all in the order
+ * chosen here or on "See all". Songs open their details, releases their album page; anything can be
+ * downloaded on its own, or everything at once with "Download all". The download queue is at
+ * the bottom, as on the search screen.
  */
 public class BrowseActivity extends AppCompatActivity {
 
@@ -57,22 +57,23 @@ public class BrowseActivity extends AppCompatActivity {
     private MusicDownloader downloader;
     private ThumbnailLoader thumbnails;
     private QueueSheet queueSheet;
+    private Preferences preferences;
     private SearchResult page;
     private View root;
     private RecyclerView list;
     private LinearProgressIndicator busy;
-    /** An album's songs, or an artist's albums and EPs. */
-    private ResultsAdapter rows;
-    /** An artist's singles; empty on an album page. */
-    private ResultsAdapter singles;
-    private Section albumsTitle;
-    private Section singlesTitle;
-    private final SortRow sortRow = new SortRow();
-    private Preferences preferences;
-    /** An artist's releases as loaded; shown in {@link #sort}. */
-    private ArtistReleases releases;
-    private ReleaseSort sort;
     private final Header header = new Header();
+    /** An album's songs, or an artist's songs. */
+    private ResultsAdapter songs;
+    private CarouselRow albums;
+    private CarouselRow singles;
+    /** "Songs", on an artist page. */
+    private ListRows.Title songsTitle;
+    /** The order of an artist's albums, singles and songs (shared with "See all"). */
+    private ListRows.Sort sortRow;
+    /** The artist page as loaded, and the order its carousels are shown in. */
+    private ArtistPage artistPage;
+    private ReleaseSort shownSort;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -86,12 +87,44 @@ public class BrowseActivity extends AppCompatActivity {
         setContentView(R.layout.activity_browse);
         downloader = ((MuzlibApplication) getApplication()).downloader();
         preferences = new Preferences(this);
-        sort = preferences.releaseSort();
         thumbnails = new ThumbnailLoader();
         root = findViewById(R.id.main);
         list = findViewById(R.id.browse_list);
         busy = findViewById(R.id.browse_busy);
+        setUpToolbar();
 
+        queueSheet = new QueueSheet(this, root, thumbnails);
+        songs = new ResultsAdapter(thumbnails, queueSheet::add, this::onRowOpened);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        if (page.type() == SearchType.ALBUM) {
+            songs.setNumbered(true);
+            list.setAdapter(new ConcatAdapter(header, songs));
+        } else {
+            albums = new CarouselRow(getString(R.string.section_albums), thumbnails, this::onRowOpened,
+                    () -> ReleaseListActivity.open(this, page, ReleaseListActivity.ALBUMS));
+            singles = new CarouselRow(getString(R.string.section_singles), thumbnails, this::onRowOpened,
+                    () -> ReleaseListActivity.open(this, page, ReleaseListActivity.SINGLES));
+            songsTitle = new ListRows.Title(getString(R.string.section_songs));
+            sortRow = new ListRows.Sort(page.name(), preferences::releaseSort, sort -> {
+                preferences.setReleaseSort(sort);
+                showArtist();
+            });
+            list.setAdapter(new ConcatAdapter(header, sortRow, albums, singles, songsTitle, songs));
+        }
+        queueSheet.setOnQueueChanged(songs::setQueue);
+        queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(bars.left, 0, bars.right, 0);
+            queueSheet.applyInsets(bars);
+            updateListPadding();
+            return insets;
+        });
+
+        load();
+    }
+
+    private void setUpToolbar() {
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setTitle(page.name());
         toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
@@ -109,32 +142,18 @@ public class BrowseActivity extends AppCompatActivity {
         boolean hasLink = !page.link().isEmpty();
         toolbar.getMenu().findItem(R.id.action_share).setVisible(hasLink);
         toolbar.getMenu().findItem(R.id.action_open_youtube_music).setVisible(hasLink);
-
-        queueSheet = new QueueSheet(this, root, thumbnails);
-        rows = new ResultsAdapter(thumbnails, queueSheet::add, this::onRowOpened);
-        rows.setNumbered(page.type() == SearchType.ALBUM);
-        singles = new ResultsAdapter(thumbnails, queueSheet::add, this::onRowOpened);
-        albumsTitle = new Section(getString(R.string.section_albums));
-        singlesTitle = new Section(getString(R.string.section_singles));
-        list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(new ConcatAdapter(header, sortRow, albumsTitle, rows, singlesTitle, singles));
-        queueSheet.setOnQueueChanged(items -> {
-            rows.setQueue(items);
-            singles.setQueue(items);
-        });
-        queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, 0, bars.right, 0);
-            queueSheet.applyInsets(bars);
-            updateListPadding();
-            return insets;
-        });
-
-        load();
     }
 
-    /** A song opens its details; a release (on an artist's page) opens its album page. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // "See all" may have changed the order the carousels follow
+        if (artistPage != null && shownSort != preferences.releaseSort()) {
+            showArtist();
+        }
+    }
+
+    /** A song opens its details; a release opens its album page. */
     private void onRowOpened(SearchResult result) {
         if (result.type() == SearchType.SONG) {
             SongSheet.show(this, result, thumbnails, queueSheet::add);
@@ -149,13 +168,23 @@ public class BrowseActivity extends AppCompatActivity {
         worker.execute(() -> {
             try {
                 if (page.type() == SearchType.ALBUM) {
-                    List<SearchResult> songs = downloader.tracks(page);
-                    runOnUiThread(() -> show(songs, List.of(), songs.size()));
-                } else {
-                    ArtistReleases found = downloader.releases(page);
+                    List<SearchResult> tracks = downloader.tracks(page);
                     runOnUiThread(() -> {
-                        releases = found;
-                        showReleases();
+                        if (!isDestroyed()) {
+                            busy.setVisibility(View.INVISIBLE);
+                            songs.submit(tracks);
+                            header.loadedAlbum(tracks.size());
+                        }
+                    });
+                } else {
+                    ArtistPage found = downloader.artistPage(page);
+                    ArtistPages.put(page.id(), found);
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) {
+                            busy.setVisibility(View.INVISIBLE);
+                            artistPage = found;
+                            showArtist();
+                        }
                     });
                 }
             } catch (MuzlibException e) {
@@ -169,65 +198,23 @@ public class BrowseActivity extends AppCompatActivity {
         });
     }
 
-    /** Shows the artist's releases in the chosen order. */
-    private void showReleases() {
-        ArtistReleases sorted = releases.sorted(sort);
-        show(albums(sorted.albums()), albums(sorted.singles()), sorted.size());
-        sortRow.setVisible(sorted.size() > 1);
+    private void showArtist() {
+        shownSort = preferences.releaseSort();
+        ArtistPage sorted = artistPage.sorted(shownSort);
+        albums.submit(results(sorted.albums()));
+        singles.submit(results(sorted.singles()));
+        songs.submit(results(sorted.songs()));
+        songsTitle.setVisible(!sorted.songs().isEmpty());
+        sortRow.setVisible(sorted.releaseCount() > 1);
+        header.loadedArtist(sorted.albums().size(), sorted.singles().size(), sorted.songs().size());
     }
 
-    private static List<SearchResult> albums(List<Release> releases) {
-        List<SearchResult> albums = new ArrayList<>(releases.size());
-        for (Release release : releases) {
-            albums.add(release.album());
+    static List<SearchResult> results(List<Ranked> items) {
+        List<SearchResult> results = new ArrayList<>(items.size());
+        for (Ranked item : items) {
+            results.add(item.result());
         }
-        return albums;
-    }
-
-    private static final ReleaseSort[] SORTS = ReleaseSort.values();
-
-    private String label(ReleaseSort order) {
-        return getString(switch (order) {
-            case NEWEST -> R.string.sort_newest;
-            case OLDEST -> R.string.sort_oldest;
-            case MOST_POPULAR -> R.string.sort_most_popular;
-            case LEAST_POPULAR -> R.string.sort_least_popular;
-            case A_TO_Z -> R.string.sort_a_to_z;
-            case Z_TO_A -> R.string.sort_z_to_a;
-        });
-    }
-
-    /** Offers the orders; the choice is remembered for every artist page. */
-    private void chooseSort() {
-        String[] labels = new String[SORTS.length];
-        for (int i = 0; i < SORTS.length; i++) {
-            labels[i] = label(SORTS[i]);
-        }
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.sort_title)
-                .setSingleChoiceItems(labels, sort.ordinal(), (dialog, which) -> {
-                    sort = SORTS[which];
-                    preferences.setReleaseSort(sort);
-                    showReleases();
-                    list.scrollToPosition(0);
-                    dialog.dismiss();
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
-    }
-
-    private void show(List<SearchResult> first, List<SearchResult> second, int total) {
-        if (isDestroyed()) {
-            return;
-        }
-        busy.setVisibility(View.INVISIBLE);
-        rows.submit(first);
-        singles.submit(second);
-        // Section titles only on an artist page, and only over sections with something in them
-        boolean artist = page.type() == SearchType.ARTIST;
-        albumsTitle.setVisible(artist && !first.isEmpty());
-        singlesTitle.setVisible(artist && !second.isEmpty());
-        header.loaded(total, first.size(), second.size());
+        return results;
     }
 
     private void updateListPadding() {
@@ -254,9 +241,9 @@ public class BrowseActivity extends AppCompatActivity {
 
     /** The page's header, as the list's first row so it scrolls away with it. */
     private final class Header extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private int count = -1;
-        private int albumCount;
-        private int singleCount;
+        /** "Daft Punk • 14 songs" or "12 albums & EPs • 25 singles", once loaded. */
+        private String summary;
+        private boolean loaded;
         private String status;
         private String error;
 
@@ -266,11 +253,21 @@ public class BrowseActivity extends AppCompatActivity {
             notifyItemChanged(0);
         }
 
-        void loaded(int found, int albums, int singles) {
-            count = found;
-            albumCount = albums;
-            singleCount = singles;
-            status = found == 0 ? getString(R.string.browse_empty) : null;
+        void loadedAlbum(int songCount) {
+            summary = join(page.artists(), getResources().getQuantityString(R.plurals.browse_songs, songCount, songCount));
+            finish(songCount);
+        }
+
+        void loadedArtist(int albumCount, int singleCount, int songCount) {
+            summary = join(
+                    albumCount > 0 ? getResources().getQuantityString(R.plurals.browse_albums, albumCount, albumCount) : "",
+                    singleCount > 0 ? getResources().getQuantityString(R.plurals.browse_singles, singleCount, singleCount) : "");
+            finish(albumCount + singleCount + songCount);
+        }
+
+        private void finish(int count) {
+            loaded = count > 0;
+            status = count == 0 ? getString(R.string.browse_empty) : null;
             error = null;
             notifyItemChanged(0);
         }
@@ -300,22 +297,14 @@ public class BrowseActivity extends AppCompatActivity {
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             View view = holder.itemView;
-            TextView summary = view.findViewById(R.id.browse_summary);
-            String what;
-            if (page.type() == SearchType.ALBUM) {
-                what = count < 0 ? page.artists() : join(page.artists(),
-                        getResources().getQuantityString(R.plurals.browse_songs, count, count));
-            } else {
-                // "11 albums & EPs • 26 singles"
-                what = count < 0 ? getString(R.string.type_artist) : join(
-                        albumCount > 0 ? getResources().getQuantityString(R.plurals.browse_albums, albumCount, albumCount) : "",
-                        singleCount > 0 ? getResources().getQuantityString(R.plurals.browse_singles, singleCount, singleCount) : "");
-            }
-            summary.setText(what);
-            summary.setVisibility(what.isEmpty() ? View.GONE : View.VISIBLE);
+            TextView summaryView = view.findViewById(R.id.browse_summary);
+            String text = summary != null ? summary
+                    : page.type() == SearchType.ALBUM ? page.artists() : getString(R.string.type_artist);
+            summaryView.setText(text);
+            summaryView.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
 
             Button downloadAll = view.findViewById(R.id.browse_download_all);
-            downloadAll.setEnabled(count > 0);
+            downloadAll.setEnabled(loaded);
             TextView statusView = view.findViewById(R.id.browse_status);
             statusView.setText(error == null ? status : status + "\n" + error);
             statusView.setVisibility(status == null ? View.GONE : View.VISIBLE);
@@ -331,85 +320,6 @@ public class BrowseActivity extends AppCompatActivity {
                 return first;
             }
             return first.isEmpty() ? second : first + getString(R.string.subtitle_separator) + second;
-        }
-    }
-
-    /** The sort button over an artist's releases, e.g. "Newest first". */
-    private final class SortRow extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private boolean visible;
-
-        void setVisible(boolean show) {
-            if (show != visible) {
-                visible = show;
-                if (show) {
-                    notifyItemInserted(0);
-                } else {
-                    notifyItemRemoved(0);
-                }
-            } else if (show) {
-                notifyItemChanged(0);
-            }
-        }
-
-        @Override
-        public int getItemCount() {
-            return visible ? 1 : 0;
-        }
-
-        @NonNull
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_sort, parent, false);
-            view.findViewById(R.id.sort_button).setOnClickListener(v -> chooseSort());
-            return new RecyclerView.ViewHolder(view) {
-            };
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            Button button = holder.itemView.findViewById(R.id.sort_button);
-            button.setText(label(sort));
-            button.setContentDescription(getString(R.string.sort_description, label(sort)));
-        }
-    }
-
-    /** A section title row ("Albums & EPs", "Singles"), shown only while it has something under it. */
-    private static final class Section extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private final String title;
-        private boolean visible;
-
-        Section(String title) {
-            this.title = title;
-        }
-
-        void setVisible(boolean show) {
-            if (show != visible) {
-                visible = show;
-                if (show) {
-                    notifyItemInserted(0);
-                } else {
-                    notifyItemRemoved(0);
-                }
-            }
-        }
-
-        @Override
-        public int getItemCount() {
-            return visible ? 1 : 0;
-        }
-
-        @NonNull
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            TextView view = (TextView) LayoutInflater.from(parent.getContext())
-                    .inflate(R.layout.item_section, parent, false);
-            return new RecyclerView.ViewHolder(view) {
-            };
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            ((TextView) holder.itemView).setText(title);
         }
     }
 }
