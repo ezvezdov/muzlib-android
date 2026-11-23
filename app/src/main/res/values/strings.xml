@@ -41,6 +41,8 @@
     <string name="cancel_download">Stop download</string>
     <string name="queue_title">Download queue</string>
     <string name="download_all">Download all</string>
+    <string name="section_albums">Albums &amp; EPs</string>
+    <string name="section_singles">Singles</string>
     <string name="open_in_youtube_music">Open in YouTube Music</string>
     <string name="share">Share</string>
     <string name="back">Back</string>
@@ -153,8 +155,12 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
-    <plurals name="browse_releases">
-        <item quantity="one">%d album or single</item>
-        <item quantity="other">%d albums and singles</item>
+    <plurals name="browse_albums">
+        <item quantity="one">%d album or EP</item>
+        <item quantity="other">%d albums &amp; EPs</item>
+    </plurals>
+    <plurals name="browse_singles">
+        <item quantity="one">%d single</item>
+        <item quantity="other">%d singles</item>
     </plurals>
 </resources>

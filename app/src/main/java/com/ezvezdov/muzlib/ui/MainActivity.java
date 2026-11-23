@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
  *
  * <p>Links work too: a link typed or pasted into the search field is looked up instead
  * of searched, and text shared from another app (the share sheet) is handled the same
- * way, with the download starting straight away.
+ * way, opening what the link points to (a song's details, an album's or artist's page).
  *
  * <p>Tapping a result opens it (a song's details, an album's or artist's page); its
  * download button adds it to the app's download queue, shown at the bottom
@@ -215,8 +215,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * A shared link is looked up and downloaded straight away (an artist asks first);
-     * shared text without a link is searched for.
+     * A shared link opens what it points to: a song's details, an album's or artist's
+     * page, where it can be downloaded. Shared text without a link is searched for.
      */
     private void handleSharedText(Intent intent) {
         String text = sharedText(intent);
@@ -230,7 +230,7 @@ public class MainActivity extends AppCompatActivity {
         Optional<String> link = Links.find(text);
         setQuery(link.orElse(text.trim()));
         if (link.isPresent()) {
-            resolveLink(link.get(), true);
+            resolveLink(link.get(), true);  // shared: open it
         } else {
             search();
         }
@@ -360,9 +360,9 @@ public class MainActivity extends AppCompatActivity {
     /**
      * Looks up a link and shows what it points to as the only result.
      *
-     * @param download start downloading it right away (for links shared from other apps)
+     * @param open also open it, as if its row were tapped (for links shared from other apps)
      */
-    private void resolveLink(String link, boolean download) {
+    private void resolveLink(String link, boolean open) {
         if (engineFailed) {
             return;
         }
@@ -380,8 +380,8 @@ public class MainActivity extends AppCompatActivity {
                         results.submit(List.of(found));
                         resultsView.scrollToPosition(0);
                         message.setVisibility(View.GONE);
-                        if (download) {
-                            queueSheet.add(found);
+                        if (open) {
+                            onResultOpened(found);
                         }
                     }
                 });

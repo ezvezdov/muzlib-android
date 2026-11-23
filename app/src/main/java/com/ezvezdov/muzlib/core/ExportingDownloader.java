@@ -56,7 +56,7 @@ public final class ExportingDownloader implements MusicDownloader {
     }
 
     @Override
-    public List<SearchResult> releases(SearchResult artist) throws MuzlibException {
+    public ArtistReleases releases(SearchResult artist) throws MuzlibException {
         return engine.releases(artist);
     }
 

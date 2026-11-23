@@ -81,10 +81,12 @@ def _link(st, result: dict) -> str:
 
 
 def _info(result: dict) -> str:
-    """ "Album • 2001" for an artist's release (see Muzlib.list_releases), else ""."""
-    if result.get("type") and result.get("year"):
-        return f"{result['type']} • {result['year']}"
-    return result.get("type") or ""
+    """For an artist's releases (see Muzlib.list_releases): "Album • 2001" or "EP • 2013" in
+    the albums section, just "2013" for singles (their section says what they are)."""
+    kind, year = result.get("type") or "", result.get("year") or ""
+    if kind == "Single":
+        return year
+    return f"{kind} • {year}" if kind and year else kind or year
 
 
 def _artist_names(result: dict) -> str:
@@ -296,10 +298,11 @@ class Bridge:
         return None
 
     def list_releases(self, result_id: str):
-        """An artist's albums and singles, kept for list_tracks() and download().
+        """An artist's albums (and EPs) and singles, each newest first, kept for list_tracks()
+        and download().
 
-        Returns {"results": [{"id", "title", "name", "artists", "album", "thumbnail", "info", "link"}, ...]}
-        or an error dict.
+        Returns {"albums": [...], "singles": [...]}, each item {"id", "title", "name",
+        "artists", "album", "thumbnail", "info", "link"}, or an error dict.
         """
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
@@ -316,8 +319,11 @@ class Bridge:
         if not hasattr(ml, "list_releases"):
             return _error("unexpected", RuntimeError("This muzlib version can't list an artist's releases"))
         try:
-            releases = ml.list_releases(found[1])
-            return {"results": [self._keep(ml, SearchType.ALBUM, dict(release), with_info=True) for release in releases]}
+            albums, singles = [], []
+            for release in ml.list_releases(found[1]):
+                single = release.get("type") == "Single"
+                (singles if single else albums).append(self._keep(ml, SearchType.ALBUM, dict(release), with_info=True))
+            return {"albums": albums, "singles": singles}
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:

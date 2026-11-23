@@ -7,6 +7,7 @@ import com.chaquo.python.PyException;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import com.ezvezdov.muzlib.core.ArtistReleases;
 import com.ezvezdov.muzlib.core.AudioFormat;
 import com.ezvezdov.muzlib.core.CookieSource;
 import com.ezvezdov.muzlib.core.DownloadListener;
@@ -132,15 +133,20 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     }
 
     @Override
-    public List<SearchResult> releases(SearchResult artist) throws MuzlibException {
+    public ArtistReleases releases(SearchResult artist) throws MuzlibException {
         return onPythonThread(() -> {
             applyCookies();
-            List<SearchResult> releases = new ArrayList<>();
-            for (PyObject item : call("list_releases", artist.id()).callAttr("get", "results").asList()) {
-                releases.add(result(item, SearchType.ALBUM));
-            }
-            return releases;
+            PyObject response = call("list_releases", artist.id());
+            return new ArtistReleases(albums(response, "albums"), albums(response, "singles"));
         });
+    }
+
+    private static List<SearchResult> albums(PyObject response, String key) {
+        List<SearchResult> albums = new ArrayList<>();
+        for (PyObject item : response.callAttr("get", key).asList()) {
+            albums.add(result(item, SearchType.ALBUM));
+        }
+        return albums;
     }
 
     private static SearchResult result(PyObject item, SearchType type) {
