@@ -47,6 +47,10 @@
         </activity>
 
         <activity
+            android:name=".ui.BrowseActivity"
+            android:exported="false"
+            android:parentActivityName=".ui.MainActivity" />
+        <activity
             android:name=".ui.LibrarySetupActivity"
             android:exported="false" />
         <activity

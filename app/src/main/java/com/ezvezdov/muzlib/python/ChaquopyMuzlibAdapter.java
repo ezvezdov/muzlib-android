@@ -21,6 +21,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,10 +31,12 @@ import java.util.concurrent.Executors;
  * process on the embedded Chaquopy interpreter. The only class that knows about
  * Python; everything Python-side goes through {@code muzlib_bridge.py}.
  *
- * <p>All Python work is confined to one thread: calling the interpreter from two Java
+ * <p>Java calls into Python from one thread only: calling the interpreter from two Java
  * threads deadlocked on the GIL (seen with Chaquopy 17.2 / Python 3.14), so callers on
- * other threads wait for their turn. A search started during a download therefore runs
- * after the download.
+ * other threads wait for their turn. Downloads don't hold that thread: the bridge runs each
+ * one on a thread of its own, created in Python, which reports back through
+ * {@link Callbacks} with plain values. So searches, links and track lists run while a song
+ * downloads.
  */
 public final class ChaquopyMuzlibAdapter implements MusicDownloader {
 
@@ -128,9 +131,22 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         });
     }
 
+    @Override
+    public List<SearchResult> releases(SearchResult artist) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            List<SearchResult> releases = new ArrayList<>();
+            for (PyObject item : call("list_releases", artist.id()).callAttr("get", "results").asList()) {
+                releases.add(result(item, SearchType.ALBUM));
+            }
+            return releases;
+        });
+    }
+
     private static SearchResult result(PyObject item, SearchType type) {
         return new SearchResult(item(item, "id"), type, item(item, "title"), item(item, "name"),
-                item(item, "artists"), item(item, "album"), item(item, "thumbnail"));
+                item(item, "artists"), item(item, "album"), item(item, "thumbnail"),
+                item(item, "info"), item(item, "link"));
     }
 
     @Override
@@ -145,18 +161,31 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     @Override
     public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
-        return onPythonThread(() -> doDownload(result, format, listener));
+        return doDownload(result, format, listener);
     }
 
+    /**
+     * Starts the download on the bridge's own Python thread, then waits (on the caller's
+     * thread, not the Python one) until the bridge reports it finished.
+     */
     private DownloadSummary doDownload(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
-        applyCookies();
-        PyObject counts = call("download", result.id(), format.name(), new Callbacks(listener));
-        return new DownloadSummary(
-                counts.callAttr("get", "downloaded").toInt(),
-                counts.callAttr("get", "skipped").toInt(),
-                counts.callAttr("get", "failed").toInt(),
-                counts.callAttr("get", "cancelled").toBoolean());
+        Callbacks callbacks = new Callbacks(listener);
+        onPythonThread(() -> {
+            applyCookies();
+            return call("start_download", result.id(), format.name(), callbacks);
+        });
+        try {
+            return callbacks.result.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MuzlibException(MuzlibException.Kind.UNEXPECTED, "Interrupted", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof MuzlibException muzlibException) {
+                throw muzlibException;
+            }
+            throw new MuzlibException(MuzlibException.Kind.UNEXPECTED, String.valueOf(e.getCause()), e.getCause());
+        }
     }
 
     /** Runs {@code task} on the Python thread and waits for it, keeping its exceptions. */
@@ -242,9 +271,21 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
      */
     public static final class Callbacks {
         private final DownloadListener listener;
+        /** Completed by {@link #finished}. */
+        final CompletableFuture<DownloadSummary> result = new CompletableFuture<>();
 
         Callbacks(DownloadListener listener) {
             this.listener = listener;
+        }
+
+        /** The download is over: its counts, or the kind and message of its error ("" if none). */
+        public void finished(int downloaded, int skipped, int failed, boolean cancelled,
+                             String errorKind, String errorMessage) {
+            if (errorKind.isEmpty()) {
+                result.complete(new DownloadSummary(downloaded, skipped, failed, cancelled));
+            } else {
+                result.completeExceptionally(new MuzlibException(kind(errorKind), errorMessage));
+            }
         }
 
         public void trackStarted(String title, int index, int total) {

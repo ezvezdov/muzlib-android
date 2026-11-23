@@ -8,6 +8,7 @@ failures are returned as {"error": kind, "message": text}, with kind one of
 
 import logging
 import os
+import threading
 import traceback
 
 import android_env
@@ -69,6 +70,23 @@ def _key(st, result: dict) -> str:
     return f"{st.name}:{native}" if native else ""
 
 
+_LINKS = {"SONG": "https://music.youtube.com/watch?v={}", "ALBUM": "https://music.youtube.com/browse/{}",
+          "ARTIST": "https://music.youtube.com/channel/{}"}
+
+
+def _link(st, result: dict) -> str:
+    """Where to open or share a result on YouTube Music, or ""."""
+    native = result.get("videoId") if st.name == "SONG" else result.get("browseId")
+    return _LINKS[st.name].format(native) if native else ""
+
+
+def _info(result: dict) -> str:
+    """ "Album • 2001" for an artist's release (see Muzlib.list_releases), else ""."""
+    if result.get("type") and result.get("year"):
+        return f"{result['type']} • {result['year']}"
+    return result.get("type") or ""
+
+
 def _artist_names(result: dict) -> str:
     return ", ".join(artist["name"] for artist in result.get("artists") or [])
 
@@ -80,18 +98,28 @@ class Bridge:
     a search and through its album is the same item for Java (e.g. in the download queue).
     """
 
+    # Downloads run on their own Python thread (start_download) while Java keeps calling in
+    # for searches, so state both use is guarded by _lock, and lookups (search, links, track
+    # lists) use a different Muzlib instance than the download.
+    _LOOKUP = "lookup"
+
     def __init__(self, library_path: str):
         self._library_path = library_path
         self._instances = {}
         self._callbacks = None
         self._results = {}
+        self._lock = threading.RLock()
         self._cookie_file = None
 
-    def _muzlib(self, audio_format: str):
-        # One Muzlib per format, since the format is fixed when it's created
-        if audio_format not in self._instances:
-            from muzlib.muzlib import Muzlib
-            self._instances[audio_format] = Muzlib(
+    def _muzlib(self, audio_format: str, purpose: str = "download"):
+        # One Muzlib per format, since the format is fixed when it's created, and a separate
+        # one for lookups, so a search never shares a Muzlib with a running download
+        key = (purpose, audio_format)
+        with self._lock:
+            if key in self._instances:
+                return self._instances[key]
+        from muzlib.muzlib import Muzlib
+        ml = Muzlib(
                 self._library_path, audio_format=audio_format.lower(),
                 cookie_file=self._cookie_file,
                 # Set yt-dlp's cookie file explicitly as well: some muzlib versions treat
@@ -99,9 +127,9 @@ class Bridge:
                 # 403. ydl_options are applied last, so this always wins.
                 ydl_options={**android_env.ydl_options(), "cookiefile": self._cookie_file},
                 progress_hook=self._on_progress)
-            _log.info("Cookies in use: %s",
-                         self._instances[audio_format].ydl_opts.get("cookiefile") or "none")
-        return self._instances[audio_format]
+        _log.info("Cookies in use: %s", ml.ydl_opts.get("cookiefile") or "none")
+        with self._lock:
+            return self._instances.setdefault(key, ml)
 
     def set_cookies(self, kind: str, path: str):
         """Chooses the cookies for the next searches and downloads.
@@ -122,9 +150,11 @@ class Bridge:
                 raise ValueError(f"Unknown cookie source {kind!r}")
         except Exception as e:
             return _error("unexpected", e)
-        self._cookie_file = cookie_file
-        # The cookie file is fixed when a Muzlib is created, so start over
-        self._instances.clear()
+        with self._lock:
+            self._cookie_file = cookie_file
+            # The cookie file is fixed when a Muzlib is created, so start over (a running
+            # download keeps its own)
+            self._instances.clear()
         _log.info("Cookie source: %s", cookie_file or "none")
         return {"cookie_file": cookie_file}
 
@@ -135,7 +165,7 @@ class Bridge:
 
         try:
             # Searching doesn't depend on the format; any instance will do
-            ml = self._muzlib(_FORMATS[0])
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
         except LibraryError as e:
             return _error("library", e)
         except Exception as e:
@@ -163,7 +193,7 @@ class Bridge:
         from muzlib.errors import LibraryError, MuzlibError
 
         try:
-            ml = self._muzlib(_FORMATS[0])
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
         except LibraryError as e:
             return _error("library", e)
         except Exception as e:
@@ -183,7 +213,7 @@ class Bridge:
         except Exception as e:
             return _error("service", e)
 
-    def _keep(self, ml, st, result: dict) -> dict:
+    def _keep(self, ml, st, result: dict, with_info: bool = False) -> dict:
         """Stores a search result for download() and returns what Java shows of it."""
         # Read the fields before go_though_search_results rewrites "title"
         if st.name == "ARTIST":
@@ -195,10 +225,11 @@ class Bridge:
         thumbnail = _thumbnail_url(result)
         display = next(ml.go_though_search_results([result], st))["title"]
 
-        key = _key(st, result) or f"{st.name}:#{len(self._results)}"
-        self._results[key] = (st, result)
+        with self._lock:
+            key = _key(st, result) or f"{st.name}:#{len(self._results)}"
+            self._results[key] = (st, result)
         return {"id": key, "title": display, "name": name, "artists": artists,
-                "album": album, "thumbnail": thumbnail}
+                "album": album, "thumbnail": thumbnail, "info": _info(result) if with_info else "", "link": _link(st, result)}
 
     def resolve_link(self, link: str):
         """Returns {"result": {"id", "type", "title", "name", "artists", "album", "thumbnail"}} or an error dict."""
@@ -210,7 +241,7 @@ class Bridge:
         from muzlib.muzlib import SearchType
 
         try:
-            ml = self._muzlib(_FORMATS[0])
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
         except LibraryError as e:
             return _error("library", e)
         except Exception as e:
@@ -236,11 +267,61 @@ class Bridge:
         # Older muzlib versions have no "name"; fall back to the display title
         name = result.get("name") or result.get("title", "")
         album = (result.get("album") or {}).get("name", "") if st == SearchType.SONG else ""
-        key = _key(st, result) or f"{st.name}:#{len(self._results)}"
-        self._results[key] = (st, result)
+        with self._lock:
+            key = _key(st, result) or f"{st.name}:#{len(self._results)}"
+            self._results[key] = (st, result)
         _log.info("Link resolved to %s %s", st.name, result.get("title"))
         return {"result": {"id": key, "type": st.name, "title": result.get("title", ""), "name": name,
-                           "artists": artists, "album": album, "thumbnail": _thumbnail_url(result)}}
+                           "artists": artists, "album": album, "thumbnail": _thumbnail_url(result),
+                           "info": "", "link": _link(st, result)}}
+
+    def _lookup(self, result_id: str):
+        """A kept result, or one rebuilt from its stable id (e.g. after Android restarted the
+        app while an album page was open); None if neither works."""
+        with self._lock:
+            found = self._results.get(result_id)
+        if found is not None:
+            return found
+        from muzlib.muzlib import SearchType
+        kind, _, native = result_id.partition(":")
+        if not native or native.startswith("#"):
+            return None
+        if kind == "ALBUM":
+            return SearchType.ALBUM, {"browseId": native}
+        if kind == "ARTIST":
+            return SearchType.ARTIST, {"browseId": native}
+        if kind == "SONG":
+            # get_track_info looks up the song's album when downloading
+            return SearchType.SONG, {"videoId": native, "title": ""}
+        return None
+
+    def list_releases(self, result_id: str):
+        """An artist's albums and singles, kept for list_tracks() and download().
+
+        Returns {"results": [{"id", "title", "name", "artists", "album", "thumbnail", "info", "link"}, ...]}
+        or an error dict.
+        """
+        from muzlib.errors import LibraryError, MuzlibError
+        from muzlib.muzlib import SearchType
+
+        found = self._lookup(result_id)
+        if found is None or found[0] != SearchType.ARTIST:
+            return {"error": "unexpected", "message": f"Not an artist: {result_id}"}
+        try:
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
+        except LibraryError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("unexpected", e)
+        if not hasattr(ml, "list_releases"):
+            return _error("unexpected", RuntimeError("This muzlib version can't list an artist's releases"))
+        try:
+            releases = ml.list_releases(found[1])
+            return {"results": [self._keep(ml, SearchType.ALBUM, dict(release), with_info=True) for release in releases]}
+        except MuzlibError as e:
+            return _error("library", e)
+        except Exception as e:
+            return _error("service", e)
 
     def list_tracks(self, result_id: str):
         """The songs of an album or an artist's discography, kept for download().
@@ -251,11 +332,12 @@ class Bridge:
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
 
-        if result_id not in self._results:
+        found = self._lookup(result_id)
+        if found is None:
             return {"error": "unexpected", "message": f"Unknown search result: {result_id}"}
-        st, result = self._results[result_id]
+        st, result = found
         try:
-            ml = self._muzlib(_FORMATS[0])
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
         except LibraryError as e:
             return _error("library", e)
         except Exception as e:
@@ -272,13 +354,37 @@ class Bridge:
         except Exception as e:
             return _error("service", e)
 
+    def start_download(self, result_id: str, audio_format: str, callbacks):
+        """Runs download() on its own Python thread and returns at once.
+
+        The result goes to callbacks.finished(downloaded, skipped, failed, cancelled,
+        error_kind, error_message) as plain values, so Java never has to call back into
+        Python from another thread. The Java thread that calls into Python stays free for
+        searches meanwhile; Python lets them run while the download waits on the network,
+        QuickJS or FFmpeg.
+        """
+        def run():
+            result = {"error": "unexpected", "message": "The download stopped unexpectedly"}
+            try:
+                result = self.download(result_id, audio_format, callbacks)
+            except BaseException as e:
+                result = _error("unexpected", e)
+            finally:
+                callbacks.finished(int(result.get("downloaded", 0)), int(result.get("skipped", 0)),
+                                   int(result.get("failed", 0)), bool(result.get("cancelled", False)),
+                                   result.get("error") or "", result.get("message") or "")
+
+        threading.Thread(target=run, name="muzlib-download", daemon=True).start()
+        return {"started": True}
+
     def download(self, result_id: str, audio_format: str, callbacks):
         """Downloads a search result, reporting to `callbacks`. Returns counts or an error dict."""
         from muzlib.errors import DownloadError, LibraryError
 
-        if result_id not in self._results or audio_format not in _FORMATS:
+        found = self._lookup(result_id)
+        if found is None or audio_format not in _FORMATS:
             return {"error": "unexpected", "message": f"Unknown search result or format: {result_id}, {audio_format}"}
-        st, result = self._results[result_id]
+        st, result = found
 
         counts = {"downloaded": 0, "skipped": 0, "failed": 0, "cancelled": False}
         self._callbacks = callbacks

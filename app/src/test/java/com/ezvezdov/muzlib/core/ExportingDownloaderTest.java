@@ -20,7 +20,7 @@ public class ExportingDownloaderTest {
     public TemporaryFolder temp = new TemporaryFolder();
 
     private static final SearchResult ALBUM =
-            new SearchResult("id", SearchType.ALBUM, "t", "Album", "Artist", "", "");
+            new SearchResult("id", SearchType.ALBUM, "t", "Album", "Artist", "", "", "", "");
 
     /** An engine that "downloads" the given files into its library. */
     private static final class FakeEngine implements MusicDownloader {
@@ -48,6 +48,11 @@ public class ExportingDownloaderTest {
 
         @Override
         public List<SearchResult> searchAll(String query) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<SearchResult> releases(SearchResult artist) {
             throw new UnsupportedOperationException();
         }
 

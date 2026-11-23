@@ -23,7 +23,6 @@
     <string name="type_artist">Artist</string>
     <string name="subtitle_separator">" • "</string>
     <string name="cover">Cover</string>
-    <string name="search_after_download">Search will run when the download finishes</string>
 
     <!-- Artist confirmation -->
     <string name="confirm_artist_title">Download all music by %1$s?</string>
@@ -41,6 +40,14 @@
     <string name="download_failed">Download failed</string>
     <string name="cancel_download">Stop download</string>
     <string name="queue_title">Download queue</string>
+    <string name="download_all">Download all</string>
+    <string name="open_in_youtube_music">Open in YouTube Music</string>
+    <string name="share">Share</string>
+    <string name="back">Back</string>
+    <string name="no_browser">No app can open YouTube Music links</string>
+    <string name="browse_loading">Loading…</string>
+    <string name="browse_failed">Couldn’t load this page</string>
+    <string name="browse_empty">Nothing to download here</string>
     <string name="open_music_folder">Open music folder</string>
     <string name="folder_in_app_storage">Your music is in Muzlib’s own storage, which file managers can’t open. Choose a folder to see it there.</string>
     <string name="choose_folder">Choose folder</string>
@@ -142,4 +149,12 @@
     <string name="version">Version</string>
     <string name="engine">Download engine</string>
     <string name="engine_summary">muzlib with yt-dlp and ytmusicapi, running in embedded Python</string>
+    <plurals name="browse_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="browse_releases">
+        <item quantity="one">%d album or single</item>
+        <item quantity="other">%d albums and singles</item>
+    </plurals>
 </resources>

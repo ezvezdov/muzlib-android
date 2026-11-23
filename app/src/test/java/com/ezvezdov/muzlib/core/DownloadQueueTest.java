@@ -68,6 +68,11 @@ public class DownloadQueueTest {
         }
 
         @Override
+        public List<SearchResult> releases(SearchResult artist) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public SearchResult resolveLink(String link) {
             throw new UnsupportedOperationException();
         }
@@ -92,7 +97,7 @@ public class DownloadQueueTest {
     private final List<List<DownloadQueue.Item>> updates = new ArrayList<>();
 
     private static SearchResult song(String name) {
-        return new SearchResult("SONG:" + name, SearchType.SONG, "Artist - " + name, name, "Artist", "", "");
+        return new SearchResult("SONG:" + name, SearchType.SONG, "Artist - " + name, name, "Artist", "", "", "", "");
     }
 
     @Before
@@ -105,7 +110,7 @@ public class DownloadQueueTest {
     }
 
     private static SearchResult album(String name) {
-        return new SearchResult("ALBUM:" + name, SearchType.ALBUM, "Artist - " + name, name, "Artist", "", "");
+        return new SearchResult("ALBUM:" + name, SearchType.ALBUM, "Artist - " + name, name, "Artist", "", "", "", "");
     }
 
     private List<String> names() {

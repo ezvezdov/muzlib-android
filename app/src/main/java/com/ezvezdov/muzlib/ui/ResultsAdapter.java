@@ -24,7 +24,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Search results as Material 3 list items; artists get round pictures, songs and albums square covers. */
+/**
+ * Search results as Material 3 list items; artists get round pictures, songs and albums square
+ * covers. Tapping a row opens it, its button downloads it. In numbered mode (an album's
+ * tracks) rows show the track number instead of the cover.
+ */
 final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
 
     private final List<SearchResult> items = new ArrayList<>();
@@ -34,10 +38,19 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
     private Map<String, DownloadQueue.State> queued = new HashMap<>();
     private final ThumbnailLoader thumbnails;
     private final Consumer<SearchResult> onDownload;
+    private final Consumer<SearchResult> onOpen;
+    private boolean numbered;
 
-    ResultsAdapter(ThumbnailLoader thumbnails, Consumer<SearchResult> onDownload) {
+    ResultsAdapter(ThumbnailLoader thumbnails, Consumer<SearchResult> onDownload, Consumer<SearchResult> onOpen) {
         this.thumbnails = thumbnails;
         this.onDownload = onDownload;
+        this.onOpen = onOpen;
+    }
+
+    /** Shows track numbers instead of covers, for an album's songs. */
+    void setNumbered(boolean numbered) {
+        this.numbered = numbered;
+        notifyDataSetChanged();
     }
 
     void submit(List<SearchResult> results) {
@@ -98,11 +111,12 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
     @Override
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         SearchResult result = items.get(position);
-        holder.bind(result, queued.get(result.id()), downloaded.contains(result.id()));
+        holder.bind(result, position + 1, queued.get(result.id()), downloaded.contains(result.id()));
     }
 
     final class Holder extends RecyclerView.ViewHolder {
         private final ShapeableImageView cover;
+        private final TextView number;
         private final TextView title;
         private final TextView subtitle;
         private final MaterialButton download;
@@ -112,19 +126,24 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
         Holder(View view) {
             super(view);
             cover = view.findViewById(R.id.cover);
+            number = view.findViewById(R.id.number);
             title = view.findViewById(R.id.title);
             subtitle = view.findViewById(R.id.subtitle);
             download = view.findViewById(R.id.download);
             busy = view.findViewById(R.id.busy);
         }
 
-        void bind(SearchResult result, DownloadQueue.State state, boolean done) {
+        void bind(SearchResult result, int position, DownloadQueue.State state, boolean done) {
             boolean downloading = state == DownloadQueue.State.DOWNLOADING;
             boolean waiting = state == DownloadQueue.State.QUEUED;
             View view = itemView;
             title.setText(result.name());
-            subtitle.setText(subtitle(view, result));
+            // On an album page the header already says it's this album's songs
+            subtitle.setText(numbered ? result.artists() : subtitle(view, result));
 
+            cover.setVisibility(numbered ? View.GONE : View.VISIBLE);
+            number.setVisibility(numbered ? View.VISIBLE : View.GONE);
+            number.setText(String.valueOf(position));
             float radius = view.getResources().getDimension(result.type() == SearchType.ARTIST
                     ? R.dimen.cover_radius_round : R.dimen.cover_radius);
             cover.setShapeAppearanceModel(ShapeAppearanceModel.builder().setAllCornerSizes(radius).build());
@@ -145,13 +164,19 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
             download.setIconResource(waiting ? R.drawable.ic_schedule : done ? R.drawable.ic_check : R.drawable.ic_download);
             download.setContentDescription(view.getContext().getString(R.string.download_item, result.name()));
             download.setOnClickListener(v -> onDownload.accept(result));
-            view.setOnClickListener(available ? v -> onDownload.accept(result) : null);
-            view.setClickable(available);
+            view.setOnClickListener(v -> onOpen.accept(result));
+            view.setContentDescription(null);
         }
     }
 
-    /** Second line, like YouTube Music: "Song • Artist • Album", "Album • Artist", "Artist". */
+    /**
+     * Second line, like YouTube Music: "Song • Artist • Album", "Album • Artist", "Artist", or
+     * the result's own info (an artist's releases: "Single • 2013").
+     */
     static String subtitle(View view, SearchResult result) {
+        if (!result.info().isEmpty()) {
+            return result.info();
+        }
         String separator = view.getContext().getString(R.string.subtitle_separator);
         StringBuilder text = new StringBuilder();
         switch (result.type()) {

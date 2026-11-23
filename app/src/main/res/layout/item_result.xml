@@ -12,6 +12,16 @@
     android:paddingStart="16dp"
     android:paddingEnd="8dp">
 
+    <!-- Track number on an album page, in place of the cover -->
+    <TextView
+        android:id="@+id/number"
+        android:layout_width="56dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:visibility="gone" />
+
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/cover"
         android:layout_width="56dp"
