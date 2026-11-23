@@ -54,7 +54,7 @@ public interface MusicDownloader {
     List<SearchResult> tracks(SearchResult result) throws MuzlibException;
 
     /**
-     * Lists an artist's albums and singles, each newest first, for an artist page.
+     * Lists an artist's albums and singles, for an artist page (see {@link ReleaseSort}).
      *
      * @param artist an {@link SearchType#ARTIST} result returned by this instance
      * @return {@link SearchType#ALBUM} results, with {@link SearchResult#info()} like

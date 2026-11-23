@@ -22,16 +22,20 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.ArtistReleases;
+import com.ezvezdov.muzlib.core.Release;
+import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import com.google.android.material.shape.RelativeCornerSize;
 import com.google.android.material.shape.ShapeAppearanceModel;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -63,6 +67,11 @@ public class BrowseActivity extends AppCompatActivity {
     private ResultsAdapter singles;
     private Section albumsTitle;
     private Section singlesTitle;
+    private final SortRow sortRow = new SortRow();
+    private Preferences preferences;
+    /** An artist's releases as loaded; shown in {@link #sort}. */
+    private ArtistReleases releases;
+    private ReleaseSort sort;
     private final Header header = new Header();
 
     @Override
@@ -76,6 +85,8 @@ public class BrowseActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_browse);
         downloader = ((MuzlibApplication) getApplication()).downloader();
+        preferences = new Preferences(this);
+        sort = preferences.releaseSort();
         thumbnails = new ThumbnailLoader();
         root = findViewById(R.id.main);
         list = findViewById(R.id.browse_list);
@@ -106,7 +117,7 @@ public class BrowseActivity extends AppCompatActivity {
         albumsTitle = new Section(getString(R.string.section_albums));
         singlesTitle = new Section(getString(R.string.section_singles));
         list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(new ConcatAdapter(header, albumsTitle, rows, singlesTitle, singles));
+        list.setAdapter(new ConcatAdapter(header, sortRow, albumsTitle, rows, singlesTitle, singles));
         queueSheet.setOnQueueChanged(items -> {
             rows.setQueue(items);
             singles.setQueue(items);
@@ -141,8 +152,11 @@ public class BrowseActivity extends AppCompatActivity {
                     List<SearchResult> songs = downloader.tracks(page);
                     runOnUiThread(() -> show(songs, List.of(), songs.size()));
                 } else {
-                    ArtistReleases releases = downloader.releases(page);
-                    runOnUiThread(() -> show(releases.albums(), releases.singles(), releases.size()));
+                    ArtistReleases found = downloader.releases(page);
+                    runOnUiThread(() -> {
+                        releases = found;
+                        showReleases();
+                    });
                 }
             } catch (MuzlibException e) {
                 runOnUiThread(() -> {
@@ -153,6 +167,53 @@ public class BrowseActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    /** Shows the artist's releases in the chosen order. */
+    private void showReleases() {
+        ArtistReleases sorted = releases.sorted(sort);
+        show(albums(sorted.albums()), albums(sorted.singles()), sorted.size());
+        sortRow.setVisible(sorted.size() > 1);
+    }
+
+    private static List<SearchResult> albums(List<Release> releases) {
+        List<SearchResult> albums = new ArrayList<>(releases.size());
+        for (Release release : releases) {
+            albums.add(release.album());
+        }
+        return albums;
+    }
+
+    private static final ReleaseSort[] SORTS = ReleaseSort.values();
+
+    private String label(ReleaseSort order) {
+        return getString(switch (order) {
+            case NEWEST -> R.string.sort_newest;
+            case OLDEST -> R.string.sort_oldest;
+            case MOST_POPULAR -> R.string.sort_most_popular;
+            case LEAST_POPULAR -> R.string.sort_least_popular;
+            case A_TO_Z -> R.string.sort_a_to_z;
+            case Z_TO_A -> R.string.sort_z_to_a;
+        });
+    }
+
+    /** Offers the orders; the choice is remembered for every artist page. */
+    private void chooseSort() {
+        String[] labels = new String[SORTS.length];
+        for (int i = 0; i < SORTS.length; i++) {
+            labels[i] = label(SORTS[i]);
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.sort_title)
+                .setSingleChoiceItems(labels, sort.ordinal(), (dialog, which) -> {
+                    sort = SORTS[which];
+                    preferences.setReleaseSort(sort);
+                    showReleases();
+                    list.scrollToPosition(0);
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private void show(List<SearchResult> first, List<SearchResult> second, int total) {
@@ -270,6 +331,45 @@ public class BrowseActivity extends AppCompatActivity {
                 return first;
             }
             return first.isEmpty() ? second : first + getString(R.string.subtitle_separator) + second;
+        }
+    }
+
+    /** The sort button over an artist's releases, e.g. "Newest first". */
+    private final class SortRow extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        private boolean visible;
+
+        void setVisible(boolean show) {
+            if (show != visible) {
+                visible = show;
+                if (show) {
+                    notifyItemInserted(0);
+                } else {
+                    notifyItemRemoved(0);
+                }
+            } else if (show) {
+                notifyItemChanged(0);
+            }
+        }
+
+        @Override
+        public int getItemCount() {
+            return visible ? 1 : 0;
+        }
+
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_sort, parent, false);
+            view.findViewById(R.id.sort_button).setOnClickListener(v -> chooseSort());
+            return new RecyclerView.ViewHolder(view) {
+            };
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            Button button = holder.itemView.findViewById(R.id.sort_button);
+            button.setText(label(sort));
+            button.setContentDescription(getString(R.string.sort_description, label(sort)));
         }
     }
 

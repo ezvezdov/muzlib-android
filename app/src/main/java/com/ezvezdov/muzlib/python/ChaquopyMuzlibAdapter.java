@@ -14,6 +14,7 @@ import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
+import com.ezvezdov.muzlib.core.Release;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.ezvezdov.muzlib.core.Stage;
@@ -141,12 +142,17 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         });
     }
 
-    private static List<SearchResult> albums(PyObject response, String key) {
-        List<SearchResult> albums = new ArrayList<>();
+    private static List<Release> albums(PyObject response, String key) {
+        List<Release> albums = new ArrayList<>();
         for (PyObject item : response.callAttr("get", key).asList()) {
-            albums.add(result(item, SearchType.ALBUM));
+            albums.add(new Release(result(item, SearchType.ALBUM), number(item, "year"), number(item, "popularity")));
         }
         return albums;
+    }
+
+    private static int number(PyObject dict, String key) {
+        PyObject value = dict.callAttr("get", key);
+        return value == null ? 0 : value.toInt();
     }
 
     private static SearchResult result(PyObject item, SearchType type) {

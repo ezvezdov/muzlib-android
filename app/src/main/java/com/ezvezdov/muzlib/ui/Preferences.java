@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.AudioFormat;
 import com.ezvezdov.muzlib.core.CookieSource;
+import com.ezvezdov.muzlib.core.ReleaseSort;
 
 /** User settings that outlive the app, stored in SharedPreferences. */
 final class Preferences {
@@ -13,6 +14,7 @@ final class Preferences {
     private static final String FILE = "settings";
     private static final String AUDIO_FORMAT = "audio_format";
     private static final String COOKIE_MODE = "cookie_mode";
+    private static final String RELEASE_SORT = "release_sort";
     /** Opus: YouTube's own format, so no conversion and the smallest files. */
     private static final AudioFormat DEFAULT_FORMAT = AudioFormat.OPUS;
 
@@ -75,5 +77,18 @@ final class Preferences {
             case OPUS -> R.string.format_opus_summary;
             case MP3 -> R.string.format_mp3_summary;
         };
+    }
+
+    /** How artist pages sort albums and singles; newest first until changed. */
+    ReleaseSort releaseSort() {
+        try {
+            return ReleaseSort.valueOf(prefs.getString(RELEASE_SORT, ReleaseSort.NEWEST.name()));
+        } catch (IllegalArgumentException e) {
+            return ReleaseSort.NEWEST;
+        }
+    }
+
+    void setReleaseSort(ReleaseSort sort) {
+        prefs.edit().putString(RELEASE_SORT, sort.name()).apply();
     }
 }

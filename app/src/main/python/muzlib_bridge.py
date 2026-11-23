@@ -302,7 +302,8 @@ class Bridge:
         and download().
 
         Returns {"albums": [...], "singles": [...]}, each item {"id", "title", "name",
-        "artists", "album", "thumbnail", "info", "link"}, or an error dict.
+        "artists", "album", "thumbnail", "info", "link", "year" (int, 0 if unknown),
+        "popularity" (0 = most popular)}, or an error dict.
         """
         from muzlib.errors import LibraryError, MuzlibError
         from muzlib.muzlib import SearchType
@@ -322,7 +323,11 @@ class Bridge:
             albums, singles = [], []
             for release in ml.list_releases(found[1]):
                 single = release.get("type") == "Single"
-                (singles if single else albums).append(self._keep(ml, SearchType.ALBUM, dict(release), with_info=True))
+                item = self._keep(ml, SearchType.ALBUM, dict(release), with_info=True)
+                year = str(release.get("year") or "")
+                item["year"] = int(year) if year.isdigit() else 0
+                item["popularity"] = int(release.get("popularity", 0))
+                (singles if single else albums).append(item)
             return {"albums": albums, "singles": singles}
         except MuzlibError as e:
             return _error("library", e)
