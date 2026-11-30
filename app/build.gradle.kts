@@ -28,6 +28,9 @@ android {
 
     buildTypes {
         release {
+            // Signed with this computer's debug key, so it installs over the debug build
+            // (keeping the app's data). Not for publishing to a store.
+            signingConfig = signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**")
