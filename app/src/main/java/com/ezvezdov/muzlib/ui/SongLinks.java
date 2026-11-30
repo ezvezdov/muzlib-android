@@ -50,9 +50,12 @@ final class SongLinks {
     private SongPage page;
     /** A tap made before the page was found. */
     private Consumer<SongPage> pending;
+    /** Run once everything is found (photos included). */
+    private final Runnable onDone;
 
     SongLinks(Activity activity, BottomSheetDialog dialog, View sheet, SearchResult song,
-              SearchResult shownAlbum, ThumbnailLoader thumbnails) {
+              SearchResult shownAlbum, ThumbnailLoader thumbnails, Runnable onDone) {
+        this.onDone = onDone;
         this.activity = activity;
         this.dialog = dialog;
         this.sheet = (ViewGroup) sheet;
@@ -79,6 +82,11 @@ final class SongLinks {
     }
 
     private void find() {
+        findAll();
+        onUi(onDone);
+    }
+
+    private void findAll() {
         MusicDownloader downloader = ((MuzlibApplication) activity.getApplication()).downloader();
         SongPage found;
         try {

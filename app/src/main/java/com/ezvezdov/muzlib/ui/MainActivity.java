@@ -173,10 +173,13 @@ public class MainActivity extends AppCompatActivity {
         queueSheet = new QueueSheet(this, root, thumbnails);
         queueSheet.setOnQueueChanged(results::setQueue);
         queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
+        // The bottom bar: the search, with controls at the bottom (it hides while empty)
+        bottomBar = new BottomBar(this, queueSheet);
+        bottomBar.setOnHeightChanged(this::updateListPadding);
         if (bottomControls) {
             View searchBox = (View) findViewById(R.id.search_layout).getParent();
             searchBox.setPadding(searchBox.getPaddingLeft(), 0, searchBox.getPaddingRight(), searchBox.getPaddingBottom());
-            bottomBar = new BottomBar(this, queueSheet, searchBusy, searchBox);
+            bottomBar.add(searchBusy, searchBox);
             // No big "Muzlib" title: a small one in the top bar, as when the big one has
             // collapsed in the usual layout, with the folder and settings buttons. Nothing collapses:
             // that would push the list's bottom (the best results, bottom-up) below the screen
@@ -187,7 +190,7 @@ public class MainActivity extends AppCompatActivity {
             params.setScrollFlags(0);
             params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             title.setLayoutParams(params);
-            bottomBar.setOnHeightChanged(this::updateListPadding);
+            
         }
         applyInsets();
 
@@ -303,7 +306,7 @@ public class MainActivity extends AppCompatActivity {
         int system = insets == null ? 0 : insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
         int padding = Math.max(queueSheet.bottomSpace(), system);
-        if (bottomBar != null) {
+        if (bottomBar != null) { // made after the queue, which may call this first
             bottomBar.place();
             padding = bottomBar.coveredHeight();
         }
@@ -313,7 +316,7 @@ public class MainActivity extends AppCompatActivity {
             resultsView.post(() -> {
                 // Bottom-up, the best result stays in view above the bar when the space changes
                 LinearLayoutManager layout = (LinearLayoutManager) resultsView.getLayoutManager();
-                boolean atStart = bottomBar != null && layout != null && layout.findFirstVisibleItemPosition() <= 0;
+                boolean atStart = bottomControls && layout != null && layout.findFirstVisibleItemPosition() <= 0;
                 resultsView.setPadding(0, resultsView.getPaddingTop(), 0, bottom);
                 if (atStart) {
                     resultsView.scrollToPosition(0);

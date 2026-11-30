@@ -10,6 +10,7 @@ import com.chaquo.python.android.AndroidPlatform;
 import com.ezvezdov.muzlib.core.AlbumPage;
 import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.AudioFormat;
+import com.ezvezdov.muzlib.core.AudioStream;
 import com.ezvezdov.muzlib.core.CookieSource;
 import com.ezvezdov.muzlib.core.DownloadListener;
 import com.ezvezdov.muzlib.core.DownloadSummary;
@@ -23,7 +24,9 @@ import com.ezvezdov.muzlib.core.Stage;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -174,6 +177,19 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
         return onPythonThread(() -> {
             applyCookies();
             return item(call("artist_picture", artist.id()), "thumbnail");
+        });
+    }
+
+    @Override
+    public AudioStream stream(SearchResult song) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            PyObject response = call("stream", song.id());
+            Map<String, String> headers = new HashMap<>();
+            for (Map.Entry<PyObject, PyObject> header : response.callAttr("get", "headers").asMap().entrySet()) {
+                headers.put(header.getKey().toString(), header.getValue().toString());
+            }
+            return new AudioStream(item(response, "url"), headers, number(response, "duration"));
         });
     }
 

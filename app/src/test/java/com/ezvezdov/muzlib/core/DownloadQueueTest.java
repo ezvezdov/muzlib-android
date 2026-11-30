@@ -83,6 +83,11 @@ public class DownloadQueueTest {
         }
 
         @Override
+        public AudioStream stream(SearchResult song) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public ArtistPage artistPage(SearchResult artist) {
             throw new UnsupportedOperationException();
         }

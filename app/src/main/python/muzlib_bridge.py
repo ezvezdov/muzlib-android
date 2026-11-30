@@ -443,6 +443,31 @@ class Bridge:
             "browseId": artist["id"], "artist": artist.get("name", ""), "thumbnails": []}) for artist in artists]
         return response
 
+    def stream(self, result_id: str):
+        """Where to stream a song's audio from, instead of downloading it.
+
+        yt-dlp picks the audio as for an M4A download (AAC, which every Android device
+        plays) without fetching it. The address expires after a few hours.
+        Returns {"url", "headers": {name: value}, "duration": seconds (0 if unknown)}
+        or an error dict.
+        """
+        found = self._lookup(result_id)
+        if found is None or found[0].name != "SONG" or not found[1].get("videoId"):
+            return _error("unexpected", ValueError(f"Not a song: {result_id}"))
+        try:
+            ml = self._muzlib(_FORMATS[0], self._LOOKUP)
+        except Exception as e:
+            return _error("library", e)
+        try:
+            info = ml.ydl.extract_info(_LINKS["SONG"].format(found[1]["videoId"]), download=False)
+        except Exception as e:
+            return _error("service", e)
+        if not info.get("url"):
+            return _error("service", RuntimeError("No audio to stream"))
+        return {"url": info["url"],
+                "headers": {str(k): str(v) for k, v in (info.get("http_headers") or {}).items()},
+                "duration": int(info.get("duration") or 0)}
+
     def artist_picture(self, result_id: str):
         """A small square photo of an artist, looked up by name (matched by ID).
 

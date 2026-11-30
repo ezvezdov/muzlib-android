@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A song's details (SongSheet), laid out like the pages: big rounded cover, bold title,
      sections with its artists and its album, opening their pages (SongLinks), then one row
-     with a big Download button and round Share and Open-in-YouTube-Music buttons -->
+     with a big Download button and round Play (streams it, then pause), Share and
+     Open-in-YouTube-Music buttons, and while it plays a progress slider -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -63,12 +64,38 @@
                 android:text="@string/download"
                 app:icon="@drawable/ic_download" />
 
+            <FrameLayout
+                android:id="@+id/song_play_box"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginStart="12dp">
+
+                <Button
+                    android:id="@+id/song_play"
+                    style="@style/Muzlib.RoundButton"
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:contentDescription="@string/play"
+                    app:icon="@drawable/ic_play" />
+
+                <!-- While the stream is found and buffered -->
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/song_play_busy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorSize="64dp"
+                    app:trackThickness="3dp" />
+            </FrameLayout>
+
             <Button
                 android:id="@+id/song_share"
                 style="@style/Muzlib.RoundButton"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="8dp"
                 android:contentDescription="@string/share"
                 app:icon="@drawable/ic_share" />
 
@@ -79,7 +106,55 @@
                 android:layout_height="64dp"
                 android:layout_marginStart="8dp"
                 android:contentDescription="@string/open_in_youtube_music"
-                app:icon="@drawable/ic_play" />
+                app:icon="@drawable/ic_open_in_new" />
         </LinearLayout>
+
+        <!-- Once this song plays (SongPlayer): progress to seek with, elapsed and total time -->
+        <LinearLayout
+            android:id="@+id/song_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/song_elapsed"
+                android:layout_width="44dp"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/song_slider"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:contentDescription="@string/song_position"
+                android:valueFrom="0"
+                android:valueTo="1"
+                app:labelBehavior="gone" />
+
+            <TextView
+                android:id="@+id/song_total"
+                android:layout_width="44dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/song_play_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:text="@string/play_failed"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorError"
+            android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

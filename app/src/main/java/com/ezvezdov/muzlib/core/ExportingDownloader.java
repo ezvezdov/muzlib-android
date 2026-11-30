@@ -71,6 +71,11 @@ public final class ExportingDownloader implements MusicDownloader {
     }
 
     @Override
+    public AudioStream stream(SearchResult song) throws MuzlibException {
+        return engine.stream(song);
+    }
+
+    @Override
     public ArtistPage artistPage(SearchResult artist) throws MuzlibException {
         return engine.artistPage(artist);
     }

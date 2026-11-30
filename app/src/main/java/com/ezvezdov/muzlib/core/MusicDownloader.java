@@ -76,6 +76,13 @@ public interface MusicDownloader {
     String artistPicture(SearchResult artist) throws MuzlibException;
 
     /**
+     * Finds where to stream a song from, to play it without downloading it.
+     *
+     * @param song a {@link SearchType#SONG} result returned by this instance
+     */
+    AudioStream stream(SearchResult song) throws MuzlibException;
+
+    /**
      * Loads an artist page: their albums and singles (see {@link ReleaseSort}) and songs.
      *
      * @param artist an {@link SearchType#ARTIST} result returned by this instance

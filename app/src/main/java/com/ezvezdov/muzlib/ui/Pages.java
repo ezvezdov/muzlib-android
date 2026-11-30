@@ -22,7 +22,7 @@ final class Pages {
     }
 
     /**
-     * The page's top bar: Back, Share, and Open in YouTube Music in the menu (both only if the
+     * The page's top bar: Back, Share and Open in YouTube Music, as icons (both only if the
      * result has a link). It starts without a title; see {@link PageHeader#updateToolbarTitle}.
      */
     static MaterialToolbar setUpToolbar(AppCompatActivity activity, SearchResult result) {

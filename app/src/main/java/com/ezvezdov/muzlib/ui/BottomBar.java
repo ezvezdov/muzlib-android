@@ -1,5 +1,6 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -12,46 +13,70 @@ import androidx.core.view.WindowInsetsCompat;
 import com.ezvezdov.muzlib.R;
 
 /**
- * "Controls at the bottom" (Settings): the main screen's search field and filters moved from
- * the top into a bar at the bottom, within thumb reach (pages keep their top bar). The bar
- * sits just above the collapsed download queue, or above the keyboard while typing.
+ * A bar at the bottom of a screen, just above the collapsed download queue (or the keyboard
+ * while typing), within thumb reach: with "Controls at the bottom" (Settings), the main
+ * screen's search field and filters. It hides itself while it has nothing to show.
  */
 final class BottomBar {
 
     private final ViewGroup root;
     private final LinearLayout bar;
     private final QueueSheet queueSheet;
+    private final int padding;
     /** Space under the bar, where the collapsed queue is (0 without one). */
     private int margin;
-    private final int padding;
+    private Runnable onHeightChanged = () -> { };
 
     /** Whether the user chose controls at the bottom. */
     static boolean enabled(AppCompatActivity activity) {
         return new Preferences(activity).bottomControls();
     }
 
-    /**
-     * Moves {@code controls} (top to bottom) from where they are into a new bar at the bottom of
-     * the screen's root ({@code R.id.main}, a CoordinatorLayout), under the download queue.
-     */
-    BottomBar(AppCompatActivity activity, QueueSheet queueSheet, View... controls) {
+    /** Adds an empty bar to the bottom of the screen's root ({@code R.id.main}), under the queue. */
+    BottomBar(AppCompatActivity activity, QueueSheet queueSheet) {
         this.queueSheet = queueSheet;
         root = activity.findViewById(R.id.main);
         bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackgroundResource(R.drawable.bg_bottom_bar);
-        padding = dp(activity, 4);
+        padding = (int) (4 * activity.getResources().getDisplayMetrics().density);
         bar.setPadding(0, padding, 0, padding);
         bar.setClickable(true); // taps on it don't reach the list behind
-        for (View control : controls) {
-            ((ViewGroup) control.getParent()).removeView(control);
-            bar.addView(control);
-        }
+        bar.setVisibility(View.GONE);
         CoordinatorLayout.LayoutParams params = new CoordinatorLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.gravity = android.view.Gravity.BOTTOM;
+        params.gravity = Gravity.BOTTOM;
         // Under the queue, which covers it when opened
         root.addView(bar, root.indexOfChild(activity.findViewById(R.id.queue_sheet)), params);
+        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t != ob - ot || b != ob) {
+                onHeightChanged.run();
+            }
+        });
+    }
+
+    /** Moves {@code controls} (top to bottom) from where they are to the end of the bar. */
+    void add(View... controls) {
+        for (View control : controls) {
+            if (control.getParent() != null) {
+                ((ViewGroup) control.getParent()).removeView(control);
+            }
+            bar.addView(control);
+        }
+        refresh();
+    }
+
+    /** Shows the bar if something in it is visible; call when a control shows or hides. */
+    void refresh() {
+        boolean any = false;
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            any |= bar.getChildAt(i).getVisibility() == View.VISIBLE;
+        }
+        int visibility = any ? View.VISIBLE : View.GONE;
+        if (bar.getVisibility() != visibility) {
+            bar.setVisibility(visibility);
+            onHeightChanged.run(); // a hidden bar isn't laid out, so its listener wouldn't tell
+        }
     }
 
     /**
@@ -60,11 +85,8 @@ final class BottomBar {
      * keyboard), so nothing shows under it.
      */
     void place() {
-        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-        int system = insets == null ? 0 : insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
         margin = queueSheet.bottomSpace();
-        int below = padding + Math.max(0, system - margin);
+        int below = padding + Math.max(0, systemBottom() - margin);
         if (bar.getPaddingBottom() != below) {
             bar.post(() -> bar.setPadding(0, padding, 0, below));
         }
@@ -76,21 +98,22 @@ final class BottomBar {
         }
     }
 
-    /** How much of the screen's bottom the bar and what's under it cover. */
+    /** How much of the screen's bottom the bar, the queue, navigation bar and keyboard cover. */
     int coveredHeight() {
+        if (bar.getVisibility() != View.VISIBLE) {
+            return Math.max(queueSheet.bottomSpace(), systemBottom());
+        }
         return bar.getHeight() + margin;
     }
 
     /** Calls {@code listener} when the bar's height changes (e.g. once it's laid out). */
     void setOnHeightChanged(Runnable listener) {
-        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (b - t != ob - ot || b != ob) {
-                listener.run();
-            }
-        });
+        onHeightChanged = listener;
     }
 
-    private static int dp(AppCompatActivity activity, int value) {
-        return (int) (value * activity.getResources().getDisplayMetrics().density);
+    private int systemBottom() {
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+        return insets == null ? 0 : insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
     }
 }

@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
  * rounded card, their name in big letters, pills with how many albums, singles and songs they
  * have, one row with "Download all" and the sort button, then carousels of their "Albums & EPs"
  * and "Singles" (each with "See all") and their songs, in the chosen order. The top bar has
- * Share and, in its menu, Open in YouTube Music, and shows the name once the big one has
+ * Share and Open in YouTube Music, and shows the name once the big one has
  * scrolled away. The download queue is at the bottom.
  */
 public class ArtistActivity extends AppCompatActivity {

@@ -5,9 +5,11 @@
         android:id="@+id/action_share"
         android:icon="@drawable/ic_share"
         android:title="@string/share"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="always" />
+    <!-- An icon, like in the song window: the bar has no overflow (kebab) menu -->
     <item
         android:id="@+id/action_open_youtube_music"
+        android:icon="@drawable/ic_open_in_new"
         android:title="@string/open_in_youtube_music"
-        app:showAsAction="never" />
+        app:showAsAction="always" />
 </menu>

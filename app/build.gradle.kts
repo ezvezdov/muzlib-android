@@ -165,6 +165,9 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.activity)
     implementation(libs.androidx.recyclerview)
+    // Streaming songs (ExoPlayer) with a media session: background playback, notification
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
     nativeTools(variantOf(libs.youtubedl.android.ffmpeg) { artifactType("aar") })
     nativeTools(variantOf(libs.youtubedl.android.library) { artifactType("aar") })
     testImplementation(libs.junit)

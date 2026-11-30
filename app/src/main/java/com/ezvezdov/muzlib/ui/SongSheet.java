@@ -18,7 +18,7 @@ import java.util.function.Consumer;
 /**
  * A song's details in a bottom sheet, laid out like the pages: big rounded cover, bold title,
  * sections with its artists and album (see {@link SongLinks}), then a big Download button and
- * round Share and Open buttons.
+ * round Play (streams it right here, see {@link SongPlayer}), Share and Open buttons.
  */
 final class SongSheet {
 
@@ -54,8 +54,11 @@ final class SongSheet {
         open.setVisibility(song.link().isEmpty() ? View.GONE : View.VISIBLE);
         share.setVisibility(song.link().isEmpty() ? View.GONE : View.VISIBLE);
         open.setOnClickListener(v -> ResultIntents.open(context, song));
+        view.findViewById(R.id.song_play_box).setVisibility(song.link().isEmpty() ? View.GONE : View.VISIBLE);
+        SongPlayer player = new SongPlayer(view, song);
         share.setOnClickListener(v -> ResultIntents.share(context, song));
-        new SongLinks(context, dialog, view, song, shownAlbum, thumbnails).show();
+        // The stream is found after the artists and album: all lookups take turns, and it's slow
+        new SongLinks(context, dialog, view, song, shownAlbum, thumbnails, player::prefetch).show();
         // Open all the way: the cover and buttons don't fit the half-open height
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         dialog.getBehavior().setSkipCollapsed(true);

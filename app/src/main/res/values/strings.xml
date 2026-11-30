@@ -178,4 +178,7 @@
     <string name="settings_display">Display</string>
     <string name="bottom_controls">Controls at the bottom</string>
     <string name="bottom_controls_summary">The search field and filters sit within thumb reach</string>
+    <string name="pause">Pause</string>
+    <string name="song_position">Position in the song</string>
+    <string name="play_failed">Couldn\'t play. Tap play to try again</string>
 </resources>
