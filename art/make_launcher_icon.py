@@ -8,7 +8,8 @@ White paint would turn solid in a themed icon, where only the shape counts, so I
 flattens it first: strokes to paths, black union minus white union. That leaves one path
 with real holes, and both layers are drawn from it:
   - ic_launcher_foreground.xml: black, 58dp tall so it stays in the 66dp safe zone
-  - ic_launcher_monochrome.xml: the themed icon, 45dp (launchers draw themed icons larger)
+  - ic_launcher_monochrome.xml: the themed icon, white and the same 58dp (launchers draw it
+    at the same scale, so a smaller one looks shrunk)
 Needs Inkscape 1.x on PATH.
 """
 import re
@@ -101,7 +102,7 @@ def main():
     (DRAWABLES / "ic_launcher_foreground.xml").write_text(vector(
         data, box, group, COLOR, 58, "Launcher foreground: muzlib's note-into-arrow"))
     (DRAWABLES / "ic_launcher_monochrome.xml").write_text(vector(
-        data, box, group, "#FFFFFF", 45, "Themed icon (Android 13+): same shape, tinted by the launcher"))
+        data, box, group, "#FFFFFF", 58, "Themed icon (Android 13+): same shape, tinted by the launcher"))
 
 
 if __name__ == "__main__":
