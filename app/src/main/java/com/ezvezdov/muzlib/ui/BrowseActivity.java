@@ -101,7 +101,7 @@ public class BrowseActivity extends AppCompatActivity {
 
     /** A song opens its details. */
     private void onOpened(SearchResult song) {
-        SongSheet.show(this, song, thumbnails, queueSheet::add);
+        SongSheet.show(this, song, thumbnails, queueSheet::add, album);
     }
 
     private void load() {

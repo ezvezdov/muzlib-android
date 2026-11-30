@@ -18,6 +18,7 @@ import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.Ranked;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
+import com.ezvezdov.muzlib.core.SongPage;
 import com.ezvezdov.muzlib.core.Stage;
 
 import java.io.File;
@@ -151,6 +152,28 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 }
             }
             return new AlbumPage(songs, number(response, "year"), artists);
+        });
+    }
+
+    @Override
+    public SongPage songPage(SearchResult song) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            PyObject response = call("song_page", song.id());
+            PyObject album = response.callAttr("get", "album");
+            List<SearchResult> artists = new ArrayList<>();
+            for (PyObject item : response.callAttr("get", "artists").asList()) {
+                artists.add(result(item, SearchType.ARTIST));
+            }
+            return new SongPage(album == null ? null : result(album, SearchType.ALBUM), artists);
+        });
+    }
+
+    @Override
+    public String artistPicture(SearchResult artist) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            return item(call("artist_picture", artist.id()), "thumbnail");
         });
     }
 

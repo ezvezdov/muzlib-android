@@ -61,6 +61,21 @@ public interface MusicDownloader {
     AlbumPage albumPage(SearchResult album) throws MuzlibException;
 
     /**
+     * Finds a song's album and artists, so their pages can be opened.
+     *
+     * @param song a {@link SearchType#SONG} result returned by this instance
+     */
+    SongPage songPage(SearchResult song) throws MuzlibException;
+
+    /**
+     * Finds a small photo of an artist that has none (e.g. one from {@link #songPage}).
+     *
+     * @param artist a {@link SearchType#ARTIST} result returned by this instance
+     * @return the photo's URL, or empty if there is none
+     */
+    String artistPicture(SearchResult artist) throws MuzlibException;
+
+    /**
      * Loads an artist page: their albums and singles (see {@link ReleaseSort}) and songs.
      *
      * @param artist an {@link SearchType#ARTIST} result returned by this instance

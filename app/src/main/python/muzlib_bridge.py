@@ -408,6 +408,70 @@ class Bridge:
         response["artists"] = [self._album_artist(artist) for artist in artists]
         return response
 
+    def song_page(self, result_id: str):
+        """Where a song leads: its album and its artists, kept like search results (for the
+        song sheet's Open album and Open artist).
+
+        Returns {"album": album or None, "artists": [...]}; artists have a photo only if one
+        is known already (see artist_picture). Songs that don't name their album
+        or artists with IDs (e.g. an album's songs, or one rebuilt after a restart) are looked
+        up once.
+        """
+        from muzlib.muzlib import SearchType
+        response = {"album": None, "artists": []}
+        found = self._lookup(result_id)
+        if found is None:
+            return response
+        st, song = found
+        album = song.get("album") if isinstance(song.get("album"), dict) else None
+        artists = album_artists(song)
+        ml = self._muzlib(_FORMATS[0], self._LOOKUP)
+        if (not (album and album.get("id")) or not artists) and song.get("videoId"):
+            try:
+                tracks = ml.ytmusic.get_watch_playlist(song["videoId"], limit=1).get("tracks") or [{}]
+                track = tracks[0]
+                if not (album and album.get("id")) and isinstance(track.get("album"), dict):
+                    album = track["album"]
+                artists = artists or album_artists(track)
+            except Exception as e:
+                _log.info("No album or artists for %s: %s", result_id, e)
+        if album and album.get("id"):
+            response["album"] = self._kept_or_new(ml, SearchType.ALBUM, {
+                "browseId": album["id"], "title": album.get("name", ""),
+                "artists": song.get("artists") or artists, "thumbnails": song.get("thumbnails") or []})
+        response["artists"] = [self._kept_or_new(ml, SearchType.ARTIST, {
+            "browseId": artist["id"], "artist": artist.get("name", ""), "thumbnails": []}) for artist in artists]
+        return response
+
+    def artist_picture(self, result_id: str):
+        """A small square photo of an artist, looked up by name (matched by ID).
+
+        Returns {"thumbnail": url or ""}.
+        """
+        found = self._lookup(result_id)
+        if found is None:
+            return {"thumbnail": ""}
+        st, artist = found
+        thumbnail = _thumbnail_url(artist)
+        if not thumbnail and artist.get("browseId"):
+            name = artist.get("artist") or artist.get("name") or ""
+            item = self._album_artist({"id": artist["browseId"], "name": name})
+            thumbnail = item.get("thumbnail", "")
+        return {"thumbnail": thumbnail}
+
+    def _kept_or_new(self, ml, st, result: dict) -> dict:
+        """An album or artist as Java shows it, kept under its ID unless it already is (the
+        kept one, e.g. from a search, knows more, like its year or photo)."""
+        key = _key(st, result)
+        with self._lock:
+            kept = self._results.get(key)
+        item = self._keep(ml, st, result)
+        if kept is not None:
+            with self._lock:
+                self._results[key] = kept
+        item["type"] = st.name
+        return item
+
     def _album_artist(self, artist: dict) -> dict:
         """One of an album's artists, kept like a search result (for the artist cards and page).
 

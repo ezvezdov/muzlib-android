@@ -73,6 +73,16 @@ public class DownloadQueueTest {
         }
 
         @Override
+        public SongPage songPage(SearchResult song) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public String artistPicture(SearchResult artist) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public ArtistPage artistPage(SearchResult artist) {
             throw new UnsupportedOperationException();
         }

@@ -1,80 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A song's details (SongSheet), laid out like the pages: big rounded cover, bold title,
-     pills with its artists and album, and one row with a big Download button and round
-     Share and Open-in-YouTube-Music buttons -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A song's details (SongSheet), laid out like the pages: big rounded cover, bold title, one
+     row with a big Download button and round Share and Open-in-YouTube-Music buttons, then
+     sections with its artists and its album, opening their pages (SongLinks) -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingHorizontal="16dp"
-    android:paddingBottom="24dp">
-
-    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal" />
-
-    <com.google.android.material.imageview.ShapeableImageView
-        android:id="@+id/song_cover"
-        android:layout_width="@dimen/sheet_cover_size"
-        android:layout_height="@dimen/sheet_cover_size"
-        android:layout_gravity="center_horizontal"
-        android:background="?attr/colorSurfaceContainerHighest"
-        android:contentDescription="@string/cover"
-        android:scaleType="centerCrop"
-        app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.ExtraLarge" />
-
-    <TextView
-        android:id="@+id/song_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:ellipsize="end"
-        android:maxLines="3"
-        android:paddingHorizontal="8dp"
-        android:textAppearance="@style/Muzlib.SheetTitle" />
-
-    <com.google.android.material.chip.ChipGroup
-        android:id="@+id/song_pills"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        app:chipSpacingHorizontal="8dp"
-        app:chipSpacingVertical="8dp" />
+    android:layout_height="wrap_content">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="24dp">
 
-        <Button
-            android:id="@+id/song_download"
-            style="@style/Muzlib.BigButton"
-            android:layout_width="0dp"
+        <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="@string/download"
-            app:icon="@drawable/ic_download" />
+            android:layout_gravity="center_horizontal" />
 
-        <Button
-            android:id="@+id/song_share"
-            style="@style/Muzlib.RoundButton"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginStart="12dp"
-            android:contentDescription="@string/share"
-            app:icon="@drawable/ic_share" />
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/song_cover"
+            android:layout_width="@dimen/sheet_cover_size"
+            android:layout_height="@dimen/sheet_cover_size"
+            android:layout_gravity="center_horizontal"
+            android:background="?attr/colorSurfaceContainerHighest"
+            android:contentDescription="@string/cover"
+            android:scaleType="centerCrop"
+            app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.ExtraLarge" />
 
-        <Button
-            android:id="@+id/song_open"
-            style="@style/Muzlib.RoundButton"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_marginStart="8dp"
-            android:contentDescription="@string/open_in_youtube_music"
-            app:icon="@drawable/ic_play" />
+        <TextView
+            android:id="@+id/song_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:paddingHorizontal="8dp"
+            android:textAppearance="@style/Muzlib.SheetTitle" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/song_download"
+                style="@style/Muzlib.BigButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/download"
+                app:icon="@drawable/ic_download" />
+
+            <Button
+                android:id="@+id/song_share"
+                style="@style/Muzlib.RoundButton"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@string/share"
+                app:icon="@drawable/ic_share" />
+
+            <Button
+                android:id="@+id/song_open"
+                style="@style/Muzlib.RoundButton"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/open_in_youtube_music"
+                app:icon="@drawable/ic_play" />
+        </LinearLayout>
+
+        <!-- Sections (item_link_section): the artists, then the album -->
+        <LinearLayout
+            android:id="@+id/song_links"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical" />
     </LinearLayout>
-</LinearLayout>
+</androidx.core.widget.NestedScrollView>

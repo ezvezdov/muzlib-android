@@ -21,6 +21,7 @@
     <string name="type_song">Song</string>
     <string name="type_album">Album</string>
     <string name="type_artist">Artist</string>
+    <string name="type_artists">Artists</string>
     <string name="subtitle_separator">" • "</string>
     <string name="cover">Cover</string>
 
