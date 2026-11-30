@@ -28,7 +28,8 @@ WorkManager gives the queue what it lacked: a foreground lifecycle, a progress n
 and a restart after process death.
 
 Retries happen at two levels: the queue retries a song after connection problems (5, 15 and
-30 seconds), and WorkManager restarts the whole worker if the system stops it or ends the
+30 seconds; extended in week 4 to 5, 15, 30, 60 and 120 seconds, for connection errors only:
+see `evaluation-week4.md`), and WorkManager restarts the whole worker if the system stops it or ends the
 process.
 
 ### Alternatives considered

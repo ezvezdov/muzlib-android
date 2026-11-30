@@ -81,7 +81,7 @@ delivered; the private folder is empty; no new duplicate folders ([storage_fix](
 | Changes to the core during the project | +788 / −114 lines in 7 files: typed errors, progress events, configuration, link support, new listings. **No Android-specific code**: the only mention of Android is a docstring. The same core still runs the CLI and the desktop app. |
 | Reused unchanged (pip, inside the APK) | yt-dlp (~214 k lines), mutagen (~15 k), ytmusicapi (~6 k), requests, syncedlyrics (with a pure-Python rapidfuzz wheel) |
 | Reused native tools | FFmpeg, FFprobe and QuickJS taken from the youtubedl-android AARs at build time |
-| Written for Android | Java: core 1389 lines, Chaquopy adapter 352, UI 4005, work 221, storage 439, playback 88, composition root 92; Python glue: bridge and environment setup 710 lines; 59 unit tests (945 lines) |
+| Written for Android | Java: core 1389 lines, Chaquopy adapter 366, UI 4005, work 221, storage 439, playback 88, composition root 92; Python glue: bridge and environment setup 710 lines; 59 unit tests (945 lines) |
 | ABIs | arm64-v8a (phones; the author's Pixel 9) and x86_64 (emulator) from one build |
 | Cost | APK 119 MB: per ABI ~56–60 MB of native code (FFmpeg alone 36 MB), 25 MB of Python packages, 10 MB dex. Engine start 2.4–2.7 s on the emulator. |
 
