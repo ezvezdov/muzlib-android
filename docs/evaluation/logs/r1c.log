@@ -1,0 +1,7 @@
+== R1c search while offline
+17:30:02 NETWORK OFF
+17:30:34 screen:  Search failed  
+17:30:38 NETWORK ON
+17:31:00 after reconnect: 9 results visible
+--------- beginning of main
+11-30 15:30:48.865  2353  2383 I MuzlibTiming: search took 1035 ms, 18 results, downloading=false

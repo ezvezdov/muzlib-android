@@ -229,7 +229,7 @@ public class DownloadQueueTest {
 
     @Test
     public void anEngineErrorFailsTheItem() {
-        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "No connection");
+        engine.failure = new MuzlibException(MuzlibException.Kind.CONNECTION, "No connection");
         queue.setRetryDelays(); // fail straight away
         long first = queue.add(song("A"), AudioFormat.OPUS);
 
@@ -398,7 +398,7 @@ public class DownloadQueueTest {
 
     @Test
     public void anAlbumThatCantBeListedFails() {
-        engine.listFailure = new MuzlibException(MuzlibException.Kind.SERVICE, "No connection");
+        engine.listFailure = new MuzlibException(MuzlibException.Kind.CONNECTION, "No connection");
         long placeholder = queue.add(album("Discovery"), AudioFormat.OPUS);
 
         lister.runNext();
@@ -441,7 +441,7 @@ public class DownloadQueueTest {
 
     @Test
     public void aConnectionProblemIsRetriedBeforeTheSongFails() {
-        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "Failed to resolve music.youtube.com");
+        engine.failure = new MuzlibException(MuzlibException.Kind.CONNECTION, "Failed to resolve music.youtube.com");
         engine.failuresLeft = 2;
         queue.setRetryDelays(0, 0);
         long id = queue.add(song("A"), AudioFormat.OPUS);
@@ -454,7 +454,7 @@ public class DownloadQueueTest {
 
     @Test
     public void aConnectionProblemFailsAfterTheLastRetry() {
-        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "No connection");
+        engine.failure = new MuzlibException(MuzlibException.Kind.CONNECTION, "No connection");
         queue.setRetryDelays(0);
         long id = queue.add(song("A"), AudioFormat.OPUS);
 
@@ -582,5 +582,61 @@ public class DownloadQueueTest {
         engine.script = (result, listener) -> new DownloadSummary(0, 0, 0, listener.isCancelled());
         worker.runNext();
         assertEquals(List.of(), pendingNames(store));
+    }
+
+    // ---- Trying again ----
+
+    @Test
+    public void aFailedSongCanBeTriedAgain() {
+        engine.failure = new MuzlibException(MuzlibException.Kind.LIBRARY, "Disk full");
+        engine.failuresLeft = 1;
+        long id = queue.add(song("A"), AudioFormat.OPUS);
+        worker.runNext();
+        assertEquals(DownloadQueue.State.FAILED, state(id));
+
+        assertTrue(queue.retry(id));
+        assertEquals(DownloadQueue.State.DOWNLOADING, state(id));
+        assertNull(queue.item(id).orElseThrow().error());
+        worker.runNext();
+
+        assertEquals(DownloadQueue.State.DONE, state(id));
+        assertEquals(List.of("A", "A"), engine.downloaded);
+    }
+
+    @Test
+    public void anAlbumWhoseTracksCouldNotBeListedIsListedAgain() {
+        engine.listFailure = new MuzlibException(MuzlibException.Kind.CONNECTION, "No connection");
+        long id = queue.add(album("X"), AudioFormat.OPUS);
+        lister.runNext();
+        assertEquals(DownloadQueue.State.FAILED, state(id));
+
+        engine.listFailure = null;
+        engine.albums.put("ALBUM:X", List.of(song("A")));
+        assertTrue(queue.retry(id));
+        lister.runNext();
+
+        assertEquals(List.of("A:DOWNLOADING"), names());
+    }
+
+    @Test
+    public void onlyFailedOrStoppedItemsAreTriedAgain() {
+        long running = queue.add(song("A"), AudioFormat.OPUS);
+        long waiting = queue.add(song("B"), AudioFormat.OPUS);
+
+        assertFalse(queue.retry(running));
+        assertFalse(queue.retry(waiting));
+        assertFalse(queue.retry(12345));
+    }
+
+    @Test
+    public void anErrorFromTheServiceIsNotRetried() {
+        engine.failure = new MuzlibException(MuzlibException.Kind.SERVICE, "No content returned by the server");
+        queue.setRetryDelays(0, 0);
+        long id = queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+
+        assertEquals(List.of("A"), engine.downloaded);
+        assertEquals(DownloadQueue.State.FAILED, state(id));
     }
 }

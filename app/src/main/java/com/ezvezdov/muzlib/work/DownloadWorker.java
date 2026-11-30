@@ -51,6 +51,9 @@ public class DownloadWorker extends Worker {
     /** How often the notification's estimated progress moves while nothing else changes. */
     private static final long TICK_SECONDS = 1;
 
+    /** What the notification and the work's progress last showed, to skip unchanged updates. */
+    private String shown = "";
+
     /**
      * Makes sure a worker runs: one after the current one if it's finishing, so work added at
      * that moment isn't left without one.
@@ -118,10 +121,19 @@ public class DownloadWorker extends Worker {
         return new ForegroundInfo(NOTIFICATION, notification);
     }
 
+    /**
+     * Updates the notification and the work's progress, only when they change: progress is
+     * written to WorkManager's database, and the system rate-limits notification updates.
+     */
     private void notifyProgress(DownloadQueue queue) {
-        manager().notify(NOTIFICATION, progressNotification(queue));
         List<DownloadQueue.Item> items = queue.items();
         DownloadQueue.Progress progress = DownloadQueue.progress(items, queue.now());
+        String current = progress.finished() + "/" + progress.total() + "/" + progress.percent() + "/" + currentSong(items);
+        if (current.equals(shown)) {
+            return;
+        }
+        shown = current;
+        manager().notify(NOTIFICATION, progressNotification(queue));
         setProgressAsync(new Data.Builder()
                 .putInt("finished", progress.finished())
                 .putInt("total", progress.total())
@@ -134,13 +146,7 @@ public class DownloadWorker extends Worker {
         Context context = getApplicationContext();
         List<DownloadQueue.Item> items = queue.items();
         DownloadQueue.Progress progress = DownloadQueue.progress(items, queue.now());
-        String current = "";
-        for (DownloadQueue.Item item : items) {
-            if (item.state() == DownloadQueue.State.DOWNLOADING) {
-                current = item.currentTrack().isEmpty() ? item.result().name() : item.currentTrack();
-                break;
-            }
-        }
+        String current = currentSong(items);
         String title = progress.total() == 0
                 ? context.getString(R.string.downloads_preparing)
                 : context.getString(R.string.downloads_progress,
@@ -160,6 +166,16 @@ public class DownloadWorker extends Worker {
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .addAction(R.drawable.ic_close, context.getString(R.string.downloads_stop), stop)
                 .build();
+    }
+
+    /** The song being downloaded, or "". */
+    private static String currentSong(List<DownloadQueue.Item> items) {
+        for (DownloadQueue.Item item : items) {
+            if (item.state() == DownloadQueue.State.DOWNLOADING) {
+                return item.currentTrack().isEmpty() ? item.result().name() : item.currentTrack();
+            }
+        }
+        return "";
     }
 
     /** When downloads end while the app isn't on screen: "12 songs downloaded, 1 failed". */

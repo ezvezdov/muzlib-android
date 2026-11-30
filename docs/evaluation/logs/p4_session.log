@@ -1,0 +1,17 @@
+== P4 StrictMode session: every engine call path
+18:53:15 search done
+18:53:30 album page: 2
+18:53:47 artist page: Albums &amp; EPs
+NOT FOUND: text="99 Problems"
+18:54:10 song window: 0
+NOT FOUND: content-desc="Play"
+18:54:25 playing: state=
+NOT FOUND: resource-id="com.ezvezdov.muzlib:id/search"
+18:54:45 link: 0
+StrictMode violations in process 22669: 0
+18:55:29 song window sections: 2
+18:55:45 playing: state=PLAYING(3)
+18:56:03 link result shown: 1
+downloading: PUS SY GOVORYAT
+18:57:31 PUS SY GOVORYAT | All added to your library | 1 of 1
+StrictMode violations in process 22669 after a download too: 0

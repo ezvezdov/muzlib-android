@@ -7,8 +7,10 @@ public class MuzlibException extends Exception {
     public enum Kind {
         /** The music library folder can't be created or read. */
         LIBRARY,
-        /** The music service could not be reached or answered with an error. */
+        /** The music service answered with an error (e.g. the song isn't available). */
         SERVICE,
+        /** The music service couldn't be reached (no connection); worth trying again later. */
+        CONNECTION,
         /** A link isn't a song, album or artist link, or nothing exists at it. */
         INVALID_LINK,
         /** A link to something that can't be downloaded yet, e.g. a playlist. */

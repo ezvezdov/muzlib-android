@@ -1,0 +1,9 @@
+== P2 search time, idle
+search took 2801 ms, 18 results, downloading=false
+search took 613 ms, 18 results, downloading=false
+search took 695 ms, 18 results, downloading=false
+== P2 search time while an album downloads (QUAZIMODO)
+queue: INTRO - Mum | kizaru · Finding audio… | 0 of 17 | 3%
+search took 721 ms, 18 results, downloading=true
+search took 613 ms, 18 results, downloading=true
+search took 729 ms, 18 results, downloading=true

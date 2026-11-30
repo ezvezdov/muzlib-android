@@ -436,7 +436,7 @@ final class QueueSheet {
         }
     }
 
-    /** Why a download failed, with a button to copy it for a bug report. */
+    /** Why a download failed, with Try again and a button to copy it for a bug report. */
     private void showProblem(DownloadQueue.Item item) {
         String problemTitle = activity.getString(item.error() != null ? R.string.download_failed : R.string.failed_tracks);
         String details = item.error() != null ? item.error() : String.join("\n\n", item.failures());
@@ -444,7 +444,8 @@ final class QueueSheet {
                 .setTitle(problemTitle)
                 .setMessage(details)
                 .setNeutralButton(R.string.copy_error, (d, w) -> ErrorClipboard.copy(activity, problemTitle, details))
-                .setPositiveButton(R.string.ok, null)
+                .setNegativeButton(R.string.close, null)
+                .setPositiveButton(R.string.try_again, (d, w) -> queue.retry(item.id()))
                 .show();
     }
 

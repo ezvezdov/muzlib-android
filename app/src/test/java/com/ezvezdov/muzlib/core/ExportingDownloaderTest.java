@@ -179,4 +179,29 @@ public class ExportingDownloaderTest {
         assertEquals(List.of(new File(library, "a.opus").getAbsolutePath()), recorder.downloaded);
         assertTrue(new File(library, "a.opus").exists());
     }
+
+    @Test
+    public void tracksLeftOverByAnEarlierFailedSaveAreDeliveredOnTheNextDownload() throws Exception {
+        File library = temp.newFolder("engine");
+        // A track an earlier download couldn't save, and the engine's own data
+        File leftover = new File(library, "Artist/[2001] Album/2. Old.mp3");
+        Files.createDirectories(leftover.getParentFile().toPath());
+        Files.writeString(leftover.toPath(), "audio");
+        File engineData = new File(library, ".muzlib/db.json");
+        Files.createDirectories(engineData.getParentFile().toPath());
+        Files.writeString(engineData.toPath(), "{}");
+        List<String> saved = new ArrayList<>();
+        ExportingDownloader downloader = new ExportingDownloader(
+                new FakeEngine(library, "Artist/[2001] Album/1. New.mp3"), library,
+                () -> (track, relativePath) -> {
+                    saved.add(relativePath);
+                    return relativePath;
+                });
+
+        downloader.download(ALBUM, AudioFormat.MP3, new Recorder());
+
+        assertEquals(List.of("Artist/[2001] Album/1. New.mp3", "Artist/[2001] Album/2. Old.mp3"), saved);
+        assertFalse("the leftover is delivered", leftover.exists());
+        assertTrue("the engine's data stays", engineData.exists());
+    }
 }

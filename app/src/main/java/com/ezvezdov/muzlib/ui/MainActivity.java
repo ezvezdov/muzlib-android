@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
@@ -65,6 +66,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     private static final String TAG = "Muzlib";
+    /** Log tag for timings measured in the evaluation (docs/evaluation-week4.md). */
+    private static final String TIMING = "MuzlibTiming";
     /** Text shared from another app, passed on by {@link ShareActivity} or the setup screen. */
     static final String EXTRA_SHARED_TEXT = "shared_text";
     static final String ACTION_SHARED_TEXT = "com.ezvezdov.muzlib.action.SHARED_TEXT";
@@ -195,9 +198,12 @@ public class MainActivity extends AppCompatActivity {
         applyInsets();
 
         renderMessage();
+        long engineStart = SystemClock.elapsedRealtime();
         searchWorker.execute(() -> {
             try {
                 downloader.prepare();
+                // For the evaluation: how long the embedded Python engine takes to start
+                Log.i(TIMING, "engine ready in " + (SystemClock.elapsedRealtime() - engineStart) + " ms");
                 ui(() -> {
                     engineReady = true;
                     renderMessage();
@@ -370,12 +376,16 @@ public class MainActivity extends AppCompatActivity {
         int op = ++searchOperation;
         hasSearched = true;
         searchBusy.setVisibility(View.VISIBLE);
+        long searchStart = SystemClock.elapsedRealtime();
 
         searchWorker.execute(() -> {
             try {
                 // One free-text field: the whole query goes to muzlib as the search terms
                 List<SearchResult> found = type == null ? downloader.searchAll(query)
                         : downloader.search(type, query, "");
+                // For the evaluation: search time, and whether a download was running meanwhile
+                Log.i(TIMING, "search took " + (SystemClock.elapsedRealtime() - searchStart) + " ms, "
+                        + found.size() + " results, downloading=" + ((MuzlibApplication) getApplication()).downloadQueue().hasWork());
                 ui(() -> {
                     if (op == searchOperation) {
                         finishSearch();

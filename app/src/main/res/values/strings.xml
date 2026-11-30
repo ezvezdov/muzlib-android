@@ -194,4 +194,6 @@
         <item quantity="one">%d failed</item>
         <item quantity="other">%d failed</item>
     </plurals>
+    <string name="try_again">Try again</string>
+    <string name="close">Close</string>
 </resources>

@@ -1,0 +1,4 @@
+== P1 cold start (3 runs): activity launch time and engine start
+run 1: TotalTime: 2136; engine ready in 2654 ms
+run 2: TotalTime: 1985; engine ready in 2431 ms
+run 3: TotalTime: 2144; engine ready in 2390 ms

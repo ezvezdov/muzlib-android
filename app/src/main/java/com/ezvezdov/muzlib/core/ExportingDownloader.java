@@ -2,15 +2,23 @@ package com.ezvezdov.muzlib.core;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Decorator that moves each finished track from the engine's folder to a
  * {@link TrackDestination}. The engine needs plain file paths (yt-dlp, ffmpeg), so it
  * always works in private storage; this class delivers the result to where the user
  * wants it. With no destination, tracks stay in the engine's folder.
+ *
+ * <p>A track that couldn't be delivered stays in the engine's folder, and the engine
+ * remembers it as downloaded, so it won't fetch it again. Every download therefore ends by
+ * delivering such leftovers, so they reach the destination once it works again.
  */
 public final class ExportingDownloader implements MusicDownloader {
 
@@ -93,10 +101,59 @@ public final class ExportingDownloader implements MusicDownloader {
             return engine.download(result, format, listener);
         }
         Exporter exporter = new Exporter(target, listener);
-        DownloadSummary summary = engine.download(result, format, exporter);
+        DownloadSummary summary;
+        try {
+            summary = engine.download(result, format, exporter);
+        } finally {
+            deliverLeftovers(target);
+        }
         // A track that downloaded but couldn't be delivered counts as failed
         return new DownloadSummary(summary.downloaded() - exporter.failures, summary.skipped(),
                 summary.failed() + exporter.failures, summary.cancelled());
+    }
+
+    /**
+     * Delivers audio files an earlier download left in the engine's folder because they
+     * couldn't be saved then; ones that still can't be saved stay for next time.
+     *
+     * @return how many were delivered
+     */
+    int deliverLeftovers(TrackDestination target) {
+        List<Path> leftovers;
+        try (Stream<Path> files = Files.walk(engineLibrary)) {
+            leftovers = files.filter(Files::isRegularFile)
+                    .filter(ExportingDownloader::isTrack)
+                    .filter(path -> !engineLibrary.relativize(path).startsWith(ENGINE_DATA))
+                    .toList();
+        } catch (IOException | UncheckedIOException e) {
+            return 0;
+        }
+        int delivered = 0;
+        for (Path path : leftovers) {
+            File track = path.toFile();
+            try {
+                target.save(track, relativePath(track));
+                Files.delete(path);
+                removeEmptyFolders(track.getParentFile());
+                delivered++;
+            } catch (IOException | RuntimeException e) {
+                // Still can't be saved: it stays for the next download
+            }
+        }
+        return delivered;
+    }
+
+    /** The engine's own data folder in its library (database, logs), never delivered. */
+    private static final String ENGINE_DATA = ".muzlib";
+
+    private static boolean isTrack(Path path) {
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        for (AudioFormat format : AudioFormat.values()) {
+            if (name.endsWith("." + format.name().toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Where {@code track} goes inside the destination: its place in the engine's library. */

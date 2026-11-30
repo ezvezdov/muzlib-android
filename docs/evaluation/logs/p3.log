@@ -1,0 +1,18 @@
+== P3 frames while scrolling results, during a download: OBUZA | kizaru · Finding audio… | 2 of 17 | 14%
+Total frames rendered: 361
+Janky frames: 72 (19.94%)
+50th percentile: 32ms
+90th percentile: 46ms
+95th percentile: 57ms
+99th percentile: 85ms
+Number Slow UI thread: 21
+Number Frame deadline missed: 72
+== P3 frames while scrolling results, idle (nothing downloading)
+Total frames rendered: 332
+Janky frames: 142 (42.77%)
+50th percentile: 36ms
+90th percentile: 69ms
+95th percentile: 77ms
+99th percentile: 93ms
+Number Slow UI thread: 85
+Number Frame deadline missed: 142

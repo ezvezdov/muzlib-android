@@ -1,6 +1,8 @@
 package com.ezvezdov.muzlib;
 
 import android.app.Application;
+import android.content.pm.ApplicationInfo;
+import android.os.StrictMode;
 import android.os.Environment;
 
 import com.ezvezdov.muzlib.core.DownloadQueue;
@@ -21,6 +23,20 @@ import java.util.concurrent.Executors;
  * implementation. The rest of the app only sees the port.
  */
 public class MuzlibApplication extends Application {
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            // Debug builds log any network access or slow call on the main thread, to check
+            // that the UI never waits for the engine (see docs/evaluation-week4.md)
+            StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
+                    .detectNetwork()
+                    .detectCustomSlowCalls()
+                    .penaltyLog()
+                    .build());
+        }
+    }
 
     private MusicDownloader downloader;
     private DownloadQueue downloadQueue;

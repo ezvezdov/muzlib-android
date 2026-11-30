@@ -139,10 +139,12 @@ public final class DownloadQueue {
     private final LongSupplier clock;
     private final SongProgress songProgress = new SongProgress();
     /**
-     * Pauses before trying a download again when the service couldn't be reached (e.g. the
-     * phone lost its connection for a moment), so one outage doesn't fail the whole queue.
+     * Pauses before trying a download again when the service couldn't be reached
+     * ({@link MuzlibException.Kind#CONNECTION}; e.g. the
+     * phone lost its connection), so one outage doesn't fail the whole queue: growing pauses
+     * that together ride out about four minutes without a connection.
      */
-    private long[] retryDelaysMillis = {5_000, 15_000, 30_000};
+    private long[] retryDelaysMillis = {5_000, 15_000, 30_000, 60_000, 120_000};
     private final List<Entry> entries = new ArrayList<>();
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private long nextId = 1;
@@ -296,6 +298,36 @@ public final class DownloadQueue {
         changed();
     }
 
+    /**
+     * Tries a failed or stopped item again, in its place in the queue: a song is queued
+     * again, an album or artist whose tracks couldn't be listed is listed again.
+     *
+     * @return false if there's no such item or it isn't failed or stopped
+     */
+    public boolean retry(long id) {
+        synchronized (this) {
+            Entry entry = find(id);
+            if (entry == null || (entry.state != State.FAILED && entry.state != State.CANCELLED)) {
+                return false;
+            }
+            entry.completed = 0;
+            entry.total = 0;
+            entry.failures.clear();
+            entry.error = null;
+            entry.lastDownloaded = null;
+            entry.cancelRequested = false;
+            if (entry.result.type() == SearchType.SONG) {
+                entry.state = State.QUEUED;
+                startNextLocked();
+            } else {
+                entry.state = State.ADDING;
+                lister.execute(() -> listTracks(entry));
+            }
+        }
+        changed();
+        return true;
+    }
+
     /** Stops everything: removes waiting and still-listing items, and stops the running one. */
     public void stopAll() {
         synchronized (this) {
@@ -380,7 +412,7 @@ public final class DownloadQueue {
                 break;
             } catch (MuzlibException e) {
                 error = e.getMessage();
-                if (e.getKind() != MuzlibException.Kind.SERVICE || attempt >= retryDelaysMillis.length
+                if (e.getKind() != MuzlibException.Kind.CONNECTION || attempt >= retryDelaysMillis.length
                         || !waitToRetry(entry, retryDelaysMillis[attempt])) {
                     break;
                 }

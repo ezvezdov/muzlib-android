@@ -1,0 +1,4 @@
+== P4 StrictMode (network or slow calls on the main thread), current process 20865
+violations: 0
+all buffered app processes: 0
+Choreographer skipped-frame warnings in this process: 

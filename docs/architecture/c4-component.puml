@@ -29,16 +29,16 @@ Container_Boundary(app, "Android app (Java)") {
     }
     Boundary(core, "Core (core) - no Android") {
         Component(storePort, "QueueStore", "Java interface", "Keeps unfinished downloads across process death", $tags="port")
-        Component(queue, "DownloadQueue", "Java", "One song at a time; progress; retries after connection problems; saves what's left", $tags="core")
+        Component(queue, "DownloadQueue", "Java", "One song at a time; progress; retries connection problems (backoff); Try again; saves what's left", $tags="core")
         Component(port, "MusicDownloader", "Java interface", "Search, pages, track lists, stream lookup, download", $tags="port")
-        Component(exporting, "ExportingDownloader", "Java, decorator", "Wraps the engine adapter; moves finished tracks to the destination", $tags="core")
+        Component(exporting, "ExportingDownloader", "Java, decorator", "Wraps the engine adapter; moves finished tracks to the destination, also ones a failed save left behind", $tags="core")
         Component(destPort, "TrackDestination", "Java interface", "Where finished tracks go", $tags="port")
     }
     Boundary(adapters, "Adapters") {
         Component(jsonStore, "JsonQueueStore", "Java, org.json (storage)", "Implements QueueStore; atomic JSON file")
         Component(worker, "DownloadWorker", "WorkManager worker (work)", "Foreground while the queue has work; progress notification with Stop")
-        Component(chaquopy, "ChaquopyMuzlibAdapter", "Java, Chaquopy (python)", "Implements MusicDownloader; all Python calls on one thread")
-        Component(saf, "LibraryFolder, SafTrackDestination", "Java, Storage Access Framework (storage)", "Implements TrackDestination")
+        Component(chaquopy, "ChaquopyMuzlibAdapter", "Java, Chaquopy (python)", "Implements MusicDownloader; all Python calls on one thread, never the main thread; maps engine errors to error kinds")
+        Component(saf, "LibraryFolder, SafTrackDestination", "Java, Storage Access Framework (storage)", "Implements TrackDestination; copes with incomplete folder listings")
     }
     Component(root, "MuzlibApplication", "Application, composition root", "Creates adapters and wires them to the ports")
 }

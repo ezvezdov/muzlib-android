@@ -1,6 +1,8 @@
 package com.ezvezdov.muzlib.python;
 
 import android.content.Context;
+import android.os.Looper;
+import android.os.StrictMode;
 import android.util.Log;
 
 import com.chaquo.python.PyException;
@@ -235,6 +237,7 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     @Override
     public DownloadSummary download(SearchResult result, AudioFormat format, DownloadListener listener)
             throws MuzlibException {
+        checkNotMainThread();
         return doDownload(result, format, listener);
     }
 
@@ -263,7 +266,19 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
     }
 
     /** Runs {@code task} on the Python thread and waits for it, keeping its exceptions. */
+    /**
+     * Calls into the engine wait for the Python thread (a download can hold it for minutes),
+     * so a call from the main thread would freeze the screen. Debug builds report it through
+     * StrictMode (see MuzlibApplication); release builds carry on.
+     */
+    private static void checkNotMainThread() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            StrictMode.noteSlowCall("muzlib engine called on the main thread");
+        }
+    }
+
     private <T> T onPythonThread(Callable<T> task) throws MuzlibException {
+        checkNotMainThread();
         try {
             return pythonThread.submit(task).get();
         } catch (InterruptedException e) {
@@ -325,6 +340,8 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 return MuzlibException.Kind.LIBRARY;
             case "service":
                 return MuzlibException.Kind.SERVICE;
+            case "connection":
+                return MuzlibException.Kind.CONNECTION;
             case "invalid_link":
                 return MuzlibException.Kind.INVALID_LINK;
             case "unsupported_link":

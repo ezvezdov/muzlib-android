@@ -2,7 +2,7 @@
 
 Keeps everything Java receives simple (str, int, list, dict) and never raises:
 failures are returned as {"error": kind, "message": text}, with kind one of
-"library", "service", "invalid_link", "unsupported_link" or "unexpected"
+"library", "service", "connection", "invalid_link", "unsupported_link" or "unexpected"
 (matching MuzlibException.Kind).
 """
 
@@ -26,6 +26,45 @@ if not _log.handlers:
 
 # Formats muzlib supports; Java passes AudioFormat names
 _FORMATS = ("M4A", "OPUS", "MP3")
+
+
+_NETWORK_PROBLEM = re.compile(
+    r"failed to resolve|name resolution|no address associated|network is unreachable|"
+    r"connection (refused|reset|aborted)|timed out|max retries exceeded|urlopen error|"
+    r"remotedisconnected|unable to download (webpage|api page)|getaddrinfo|errno 7\b|errno 101\b",
+    re.IGNORECASE)
+
+NO_CONNECTION = "No connection to YouTube. Check the internet connection."
+
+_NOT_AVAILABLE = re.compile(
+    r"video unavailable|this video is not available|private video|no content returned by the server|"
+    r"has been removed|not available in your country|sign in to confirm your age",
+    re.IGNORECASE)
+
+NOT_AVAILABLE = "This isn't available on YouTube Music: it may have been removed, be private, or be blocked here."
+
+
+def _is_network_problem(e: BaseException) -> bool:
+    """Whether an error (or what caused it) means YouTube couldn't be reached at all."""
+    seen = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if isinstance(e, (ConnectionError, TimeoutError)) or _NETWORK_PROBLEM.search(str(e)):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+def _service_error(e: BaseException) -> dict:
+    """A "connection" error (YouTube couldn't be reached: worth trying again) with a readable
+    message and the details after it, or a "service" error (it answered with an error)."""
+    if _is_network_problem(e):
+        _log.warning("No connection: %s", e)
+        return {"error": "connection", "message": f"{NO_CONNECTION}\n\n{e.__cause__ or e}"}
+    if _NOT_AVAILABLE.search(str(e)):
+        _log.warning("Not available: %s", e)
+        return {"error": "service", "message": f"{NOT_AVAILABLE}\n\n{e}"}
+    return _error("service", e)
 
 
 def _error(kind: str, e: BaseException) -> dict:
@@ -219,7 +258,7 @@ class Bridge:
             return _error("library", e)
         except Exception as e:
             # ytmusicapi/network failures aren't typed by muzlib yet
-            return _error("service", e)
+            return _service_error(e)
 
     def search_all(self, query: str):
         """Songs, albums and artists in YouTube Music's own order.
@@ -248,7 +287,7 @@ class Bridge:
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:
-            return _error("service", e)
+            return _service_error(e)
 
     def _keep(self, ml, st, result: dict, with_info: bool = False) -> dict:
         """Stores a search result for download() and returns what Java shows of it."""
@@ -295,7 +334,7 @@ class Bridge:
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:
-            return _error("service", e)
+            return _service_error(e)
 
         if st == SearchType.ARTIST:
             artists = result.get("artist", "")
@@ -379,7 +418,7 @@ class Bridge:
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:
-            return _error("service", e)
+            return _service_error(e)
 
     def album_page(self, result_id: str):
         """An album page: its songs (kept for download()) and release year.
@@ -461,7 +500,7 @@ class Bridge:
         try:
             info = ml.ydl.extract_info(_LINKS["SONG"].format(found[1]["videoId"]), download=False)
         except Exception as e:
-            return _error("service", e)
+            return _service_error(e)
         if not info.get("url"):
             return _error("service", RuntimeError("No audio to stream"))
         return {"url": info["url"],
@@ -546,7 +585,7 @@ class Bridge:
         except MuzlibError as e:
             return _error("library", e)
         except Exception as e:
-            return _error("service", e)
+            return _service_error(e)
 
     def start_download(self, result_id: str, audio_format: str, callbacks):
         """Runs download() on its own Python thread and returns at once.
@@ -600,6 +639,10 @@ class Bridge:
                     if callbacks.isCancelled():  # stopped part-way (see _on_progress)
                         counts["cancelled"] = True
                         break
+                    if _is_network_problem(e):
+                        # Not this track's fault: report a connection problem, so the queue tries
+                        # the download again later (tracks already in the library are skipped)
+                        return _service_error(e)
                     counts["failed"] += 1
                     callbacks.trackFailed(name, str(e.__cause__ or e))
                     continue
@@ -614,7 +657,7 @@ class Bridge:
             return _error("library", e)
         except Exception as e:
             # Fetching track metadata (ytmusicapi, network) failed part-way
-            return _error("service", e)
+            return _service_error(e)
         finally:
             self._callbacks = None
 

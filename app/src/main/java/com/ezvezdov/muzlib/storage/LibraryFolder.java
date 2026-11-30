@@ -18,6 +18,9 @@ import java.io.File;
  */
 public final class LibraryFolder {
 
+    private SafTrackDestination destination;
+    private Uri destinationTree;
+
     private static final String PREFS = "library";
     private static final String CHOSEN = "chosen";
     private static final String TREE = "tree_uri";
@@ -44,10 +47,20 @@ public final class LibraryFolder {
         return uri == null ? null : Uri.parse(uri);
     }
 
-    /** Where tracks go now, or null to keep them in the app's storage. */
-    public TrackDestination destination() {
+    /**
+     * Where tracks go now, or null to keep them in the app's storage. The same destination
+     * is kept while the folder stays the same, so it remembers the folders it has found.
+     */
+    public synchronized TrackDestination destination() {
         Uri tree = tree();
-        return tree == null ? null : new SafTrackDestination(context.getContentResolver(), tree);
+        if (tree == null) {
+            return null;
+        }
+        if (destination == null || !tree.equals(destinationTree)) {
+            destination = new SafTrackDestination(context.getContentResolver(), tree);
+            destinationTree = tree;
+        }
+        return destination;
     }
 
     /** Keeps music in app storage: no access needed. */
