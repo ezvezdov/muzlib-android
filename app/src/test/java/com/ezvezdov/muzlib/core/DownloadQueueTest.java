@@ -475,4 +475,112 @@ public class DownloadQueueTest {
 
         assertEquals(List.of("A"), engine.downloaded);
     }
+
+    // ---- Saving what's left, for after the process is ended ----
+
+    /** Keeps saves in memory, as a file would. */
+    private static final class MemoryStore implements QueueStore {
+        List<DownloadQueue.Pending> stored = List.of();
+        int saves;
+
+        @Override
+        public List<DownloadQueue.Pending> load() {
+            return stored;
+        }
+
+        @Override
+        public void save(List<DownloadQueue.Pending> pending) {
+            stored = List.copyOf(pending);
+            saves++;
+        }
+    }
+
+    private static List<String> pendingNames(MemoryStore store) {
+        List<String> names = new ArrayList<>();
+        for (DownloadQueue.Pending pending : store.stored) {
+            names.add(pending.result().name());
+        }
+        return names;
+    }
+
+    @Test
+    public void savesWhatIsLeftToDownload() {
+        MemoryStore store = new MemoryStore();
+        queue.restoreFrom(store);
+
+        queue.add(song("A"), AudioFormat.OPUS);
+        queue.add(song("B"), AudioFormat.MP3);
+        assertEquals(List.of("A", "B"), pendingNames(store));
+        assertEquals(AudioFormat.MP3, store.stored.get(1).format());
+
+        worker.runNext(); // A done
+        assertEquals(List.of("B"), pendingNames(store));
+        worker.runNext(); // B done
+        assertEquals(List.of(), pendingNames(store));
+    }
+
+    @Test
+    public void progressAloneDoesNotSave() {
+        MemoryStore store = new MemoryStore();
+        queue.restoreFrom(store);
+        engine.script = (result, listener) -> {
+            int before = store.saves;
+            listener.onProgress(Stage.DOWNLOADING, 10, 100);
+            listener.onProgress(Stage.DOWNLOADING, 50, 100);
+            assertEquals(before, store.saves);
+            return new DownloadSummary(1, 0, 0, false);
+        };
+        queue.add(song("A"), AudioFormat.OPUS);
+
+        worker.runNext();
+    }
+
+    @Test
+    public void restoresWhatAnEarlierProcessLeft() {
+        MemoryStore store = new MemoryStore();
+        store.stored = List.of(
+                new DownloadQueue.Pending(song("A"), AudioFormat.OPUS, "ALBUM:X"),
+                new DownloadQueue.Pending(song("B"), AudioFormat.M4A, null));
+
+        queue.restoreFrom(store);
+
+        assertEquals(List.of("A:DOWNLOADING", "B:QUEUED"), names());
+        assertEquals("ALBUM:X", queue.items().get(0).source());
+        assertEquals(AudioFormat.M4A, queue.items().get(1).format());
+        assertTrue(queue.hasWork());
+        worker.runNext();
+        worker.runNext();
+        assertEquals(List.of("A", "B"), engine.downloaded);
+        assertFalse(queue.hasWork());
+        assertEquals(List.of(), pendingNames(store));
+    }
+
+    @Test
+    public void anAlbumStillBeingListedIsListedAgainAfterARestore() {
+        engine.albums.put("ALBUM:X", List.of(song("A"), song("B")));
+        MemoryStore store = new MemoryStore();
+        store.stored = List.of(new DownloadQueue.Pending(album("X"), AudioFormat.OPUS, null));
+
+        queue.restoreFrom(store);
+        assertEquals(List.of("X:ADDING"), names());
+        lister.runNext();
+
+        assertEquals(List.of("A:DOWNLOADING", "B:QUEUED"), names());
+        assertEquals(List.of("A", "B"), pendingNames(store));
+    }
+
+    @Test
+    public void stoppedDownloadsAreNotRestored() {
+        MemoryStore store = new MemoryStore();
+        queue.restoreFrom(store);
+        queue.add(song("A"), AudioFormat.OPUS);
+        queue.add(song("B"), AudioFormat.OPUS);
+
+        queue.stopAll();
+
+        assertEquals(List.of("A"), pendingNames(store)); // still running until it stops
+        engine.script = (result, listener) -> new DownloadSummary(0, 0, 0, listener.isCancelled());
+        worker.runNext();
+        assertEquals(List.of(), pendingNames(store));
+    }
 }

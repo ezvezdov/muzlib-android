@@ -9,13 +9,14 @@ import com.ezvezdov.muzlib.core.CookieSource;
 import com.ezvezdov.muzlib.core.ReleaseSort;
 
 /** User settings that outlive the app, stored in SharedPreferences. */
-final class Preferences {
+public final class Preferences {
 
     private static final String FILE = "settings";
     private static final String AUDIO_FORMAT = "audio_format";
     private static final String COOKIE_MODE = "cookie_mode";
     private static final String RELEASE_SORT = "release_sort";
     private static final String BOTTOM_CONTROLS = "bottom_controls";
+    private static final String ASKED_NOTIFICATIONS = "asked_notifications";
     /** Opus: YouTube's own format, so no conversion and the smallest files. */
     private static final AudioFormat DEFAULT_FORMAT = AudioFormat.OPUS;
 
@@ -25,7 +26,7 @@ final class Preferences {
     private final Context context;
     private final SharedPreferences prefs;
 
-    Preferences(Context context) {
+    public Preferences(Context context) {
         this.context = context.getApplicationContext();
         prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
@@ -43,7 +44,7 @@ final class Preferences {
     }
 
     /** What to hand the engine; falls back to no cookies if the user's file is gone. */
-    CookieSource cookieSource() {
+    public CookieSource cookieSource() {
         CookieStore store = new CookieStore(context);
         return switch (cookieMode()) {
             case NONE -> CookieSource.NONE;
@@ -59,6 +60,15 @@ final class Preferences {
 
     void setBottomControls(boolean bottom) {
         prefs.edit().putBoolean(BOTTOM_CONTROLS, bottom).apply();
+    }
+
+    /** Whether the app has asked to show notifications (asked once, with the first download). */
+    boolean askedNotifications() {
+        return prefs.getBoolean(ASKED_NOTIFICATIONS, false);
+    }
+
+    void setAskedNotifications() {
+        prefs.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply();
     }
 
     AudioFormat audioFormat() {

@@ -12,16 +12,16 @@ Person(listener, "Music listener", "Android phone user")
 System_Ext(apps, "Other Android apps", "Share links in; music players open downloaded tracks")
 
 System_Boundary(device, "muzlib-android (on the phone)") {
-    Container(ui, "Android app", "Java 17, Material 3", "Screens: search, artist and album pages, song window, download queue, settings, sign-in. Android-free core (MusicDownloader port, DownloadQueue) and the Chaquopy adapter.")
+    Container(ui, "Android app", "Java 17, Material 3, WorkManager", "Screens, the Android-free core (MusicDownloader port, DownloadQueue) and its adapters: Chaquopy, the background download worker, the saved queue. See c4-component.")
     Container(playback, "Playback service", "Java, Media3 ExoPlayer", "MediaSessionService: streams the song from the song window; foreground service.")
     Container(engine, "muzlib engine", "Python 3.14 via Chaquopy", "muzlib with yt-dlp, ytmusicapi, mutagen, syncedlyrics, in the app's process. A bridge offers search, pages, stream lookup and downloads (on a Python thread).")
     Container(qjs, "QuickJS", "Native executable", "Solves YouTube's JavaScript challenges for yt-dlp.")
     Container(ffmpeg, "FFmpeg / FFprobe", "Native executables", "Convert or remux audio for yt-dlp (Opus, M4A, MP3).")
-    ContainerDb(private, "App private storage", "SharedPreferences, files", "Settings, cookies.txt, yt-dlp cache.")
+    ContainerDb(private, "App private storage", "SharedPreferences, files", "Settings, cookies.txt, saved download queue, yt-dlp cache.")
     ContainerDb(library, "Music library", "Shared storage folder", "Tagged audio files with covers and lyrics; .muzlib/db.json.")
 }
 
-System_Ext(android, "Android system media controls", "Notification, lock screen")
+System_Ext(android, "Android system", "WorkManager, notifications, media controls")
 System_Ext(media, "YouTube media servers", "Audio streams, cover art")
 System_Ext(ytm, "YouTube Music", "InnerTube API, sign-in")
 System_Ext(lyrics, "Lyrics services", "LRCLIB, NetEase, Genius")
@@ -32,7 +32,8 @@ Rel(apps, library, "Read downloaded tracks from", "FileProvider")
 
 BiRel_D(ui, engine, "Calls through the MusicDownloader port; gets progress back", "Chaquopy, in-process")
 Rel_L(ui, playback, "Plays a stream (address, headers)", "MediaController")
-Rel(ui, private, "Settings, cookies")
+Rel(ui, private, "Settings, cookies, saved queue")
+Rel(ui, android, "Downloads as a foreground worker; restarted after process death", "WorkManager")
 Rel(ui, ytm, "Signs in, captures cookies", "WebView")
 
 Rel_D(engine, qjs, "Solves JS challenges", "Subprocess")

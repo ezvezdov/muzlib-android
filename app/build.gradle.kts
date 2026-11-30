@@ -168,6 +168,8 @@ dependencies {
     // Streaming songs (ExoPlayer) with a media session: background playback, notification
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    // Downloads in a foreground worker that outlives the screens and is restarted by the system
+    implementation(libs.androidx.work.runtime)
     nativeTools(variantOf(libs.youtubedl.android.ffmpeg) { artifactType("aar") })
     nativeTools(variantOf(libs.youtubedl.android.library) { artifactType("aar") })
     testImplementation(libs.junit)

@@ -1,8 +1,11 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -13,6 +16,8 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -235,12 +240,27 @@ final class QueueSheet {
     }
 
     private void enqueue(SearchResult result) {
+        askForNotifications();
         boolean busy = downloading();
         queue.add(result, preferences.audioFormat());
         if (busy) {
             snackbar(Snackbar.make(root, R.string.queue_added, Snackbar.LENGTH_LONG)
                     .setAction(R.string.queue_show, v -> sheet.setState(BottomSheetBehavior.STATE_EXPANDED)));
         }
+    }
+
+    /**
+     * Downloads go on in the background with a progress notification (DownloadWorker);
+     * Android 13+ shows it only with permission, so the first download asks, once.
+     */
+    private void askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || preferences.askedNotifications()
+                || ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        preferences.setAskedNotifications();
+        ActivityCompat.requestPermissions(activity, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 0);
     }
 
     boolean downloading() {

@@ -14,6 +14,9 @@ import java.util.function.LongSupplier;
  * while a download runs wait their turn; waiting ones can be removed and the running one
  * cancelled.
  *
+ * <p>What's left to download is saved to a {@link QueueStore} whenever the queue changes
+ * (see {@link #restoreFrom}), so it can be picked up again if the process is ended.
+ *
  * <p>Thread-safe. Downloads run on the given executor; listeners are called on whichever
  * thread changed the queue (the executor's, or the caller's), so UIs must hop to their
  * own thread.
@@ -116,6 +119,15 @@ public final class DownloadQueue {
         return new Progress(total, finished, done, failed, percent);
     }
 
+    /**
+     * Something left to download, as saved to a {@link QueueStore}: an unfinished song, or an
+     * album or artist whose tracks were still being listed.
+     *
+     * @param source the id of the album or artist a song was added with, or null
+     */
+    public record Pending(SearchResult result, AudioFormat format, String source) {
+    }
+
     public interface Listener {
         /** The queue changed; {@code items} is the whole queue in order. */
         void onQueueChanged(List<Item> items);
@@ -135,6 +147,9 @@ public final class DownloadQueue {
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private long nextId = 1;
     private boolean working;
+    private QueueStore store = QueueStore.NONE;
+    /** What was last handed to the store, so unchanged queues aren't saved again. */
+    private List<Pending> saved = List.of();
 
     /**
      * @param worker runs the downloads; must run tasks one at a time, off the main thread
@@ -172,22 +187,53 @@ public final class DownloadQueue {
     public long add(SearchResult result, AudioFormat format) {
         long id;
         synchronized (this) {
-            Entry existing = queuedLocked(result.id());
-            if (existing != null) {
-                return existing.id;
-            }
-            Entry entry = new Entry(nextId++, result, format, null);
-            entries.add(entry);
-            id = entry.id;
-            if (result.type() == SearchType.SONG) {
-                startNextLocked();
-            } else {
-                entry.state = State.ADDING;
-                lister.execute(() -> listTracks(entry));
-            }
+            id = addLocked(result, format, null);
         }
         changed();
         return id;
+    }
+
+    private long addLocked(SearchResult result, AudioFormat format, String source) {
+        Entry existing = queuedLocked(result.id());
+        if (existing != null) {
+            return existing.id;
+        }
+        Entry entry = new Entry(nextId++, result, format, source);
+        entries.add(entry);
+        if (result.type() == SearchType.SONG) {
+            startNextLocked();
+        } else {
+            entry.state = State.ADDING;
+            lister.execute(() -> listTracks(entry));
+        }
+        return entry.id;
+    }
+
+    /**
+     * Adds back what {@code store} kept from an earlier process (a song that was downloading
+     * starts over; the engine skips tracks already in the library) and saves to it from now
+     * on. Call once, before the queue is used.
+     */
+    public void restoreFrom(QueueStore store) {
+        List<Pending> pending = store.load();
+        synchronized (this) {
+            this.store = store;
+            saved = List.copyOf(pending);
+            for (Pending item : pending) {
+                addLocked(item.result(), item.format(), item.source());
+            }
+        }
+        changed();
+    }
+
+    /** Whether something is still waiting, being listed or downloading. */
+    public synchronized boolean hasWork() {
+        for (Entry entry : entries) {
+            if (!entry.state.finished()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Entry queuedLocked(String resultId) {
@@ -399,12 +445,30 @@ public final class DownloadQueue {
     }
 
     private void changed() {
+        save();
         if (listeners.isEmpty()) {
             return;
         }
         List<Item> items = items();
         for (Listener listener : listeners) {
             listener.onQueueChanged(items);
+        }
+    }
+
+    /**
+     * Hands what's left to download to the store if it changed. Under the lock, so saves
+     * reach the store in the order the queue changed (the store doesn't block).
+     */
+    private synchronized void save() {
+        List<Pending> pending = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (!entry.state.finished()) {
+                pending.add(new Pending(entry.result, entry.format, entry.source));
+            }
+        }
+        if (!pending.equals(saved)) {
+            saved = List.copyOf(pending);
+            store.save(saved);
         }
     }
 

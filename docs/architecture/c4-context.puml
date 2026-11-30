@@ -14,7 +14,7 @@ System_Ext(ytm, "YouTube Music", "Search, album and artist pages, lyrics (InnerT
 System_Ext(media, "YouTube media servers", "Serve the audio streams (googlevideo) and cover art (Google image servers).")
 System_Ext(lyrics, "Lyrics services", "LRCLIB, NetEase and Genius: synced or plain lyrics when YouTube Music has none.")
 System_Ext(apps, "Other Android apps", "YouTube Music app or a browser share song, album and artist links; music players play the downloaded files.")
-System_Ext(android, "Android system media controls", "Media notification and lock-screen controls while a song streams.")
+System_Ext(android, "Android system", "Runs downloads in the background (WorkManager, foreground services) and restarts them after the app is ended; notifications; media and lock-screen controls.")
 
 Rel(listener, app, "Searches, downloads, streams, changes settings", "Touch UI")
 Rel(apps, app, "Shares links to", "Android share sheet (ACTION_SEND)")
@@ -22,7 +22,7 @@ Rel(app, apps, "Offers downloaded tracks to", "Shared storage, FileProvider")
 Rel(app, ytm, "Searches, reads pages and lyrics; signs in", "HTTPS, JSON")
 Rel(app, media, "Downloads and streams audio; fetches covers", "HTTPS")
 Rel(app, lyrics, "Looks up lyrics", "HTTPS")
-BiRel(app, android, "Shows what plays; takes play, pause and seek from", "Media3 MediaSession")
+BiRel(app, android, "Background downloads and their notification; what plays and its controls", "WorkManager, MediaSession")
 
 SHOW_LEGEND()
 @enduml

@@ -181,4 +181,17 @@
     <string name="pause">Pause</string>
     <string name="song_position">Position in the song</string>
     <string name="play_failed">Couldn\'t play. Tap play to try again</string>
+    <string name="downloads_channel">Downloads</string>
+    <string name="downloads_channel_description">Progress while songs download in the background</string>
+    <string name="downloads_preparing">Preparing downloads…</string>
+    <string name="downloads_progress">Downloading %1$d of %2$d</string>
+    <string name="downloads_stop">Stop</string>
+    <plurals name="downloads_done">
+        <item quantity="one">%d song downloaded</item>
+        <item quantity="other">%d songs downloaded</item>
+    </plurals>
+    <plurals name="downloads_failed">
+        <item quantity="one">%d failed</item>
+        <item quantity="other">%d failed</item>
+    </plurals>
 </resources>

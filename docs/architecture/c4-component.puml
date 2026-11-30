@@ -1,0 +1,83 @@
+@startuml c4-component
+' C4 level 3 - Components of the "Android app" container (see c4-container.puml).
+' Ports and adapters: the UI and the background worker use the core only through its
+' ports; adapters implement them; the composition root is the only place that wires a
+' concrete adapter to a port. ArchitectureTest checks these dependency rules.
+' Render: java -jar plantuml.jar c4-component.puml  (C4-PlantUML ships with PlantUML)
+!include <C4/C4_Component>
+!pragma layout smetana
+
+AddElementTag("port", $bgColor="#5b8f3e", $legendText="port (interface in the core)")
+AddElementTag("core", $bgColor="#3a7d44", $legendText="core (plain Java)")
+
+title Component diagram for muzlib-android - Android app container
+
+Container(engine, "muzlib engine", "Python 3.14 via Chaquopy", "muzlib, yt-dlp, ytmusicapi, mutagen")
+Container(playbackSvc, "Playback service", "Media3 ExoPlayer", "Streams songs")
+ContainerDb(private, "App private storage", "Files, SharedPreferences", "Settings, cookies, saved queue")
+ContainerDb(library, "Music library", "Shared storage folder", "Tagged tracks")
+System_Ext(android, "Android system", "WorkManager / JobScheduler, foreground services, notifications")
+System_Ext(ytm, "YouTube Music", "Sign-in page")
+
+Container_Boundary(app, "Android app (Java)") {
+    Boundary(ui, "UI layer (ui)") {
+        Component(screens, "Search and pages", "Activities", "Search, artist, album and See all pages")
+        Component(songWindow, "Song window", "Bottom sheet", "Artists, album, Download, Play with seek slider")
+        Component(queueSheet, "Download queue sheet", "Bottom sheet", "Queue with progress; stop, remove, retry")
+        Component(settings, "Settings and sign-in", "Activities, WebView", "Format, cookies, library folder, layout")
+        Component(playback, "Playback controller", "Media3 MediaController", "Finds a song's stream and plays it")
+    }
+    Boundary(core, "Core (core) - no Android") {
+        Component(storePort, "QueueStore", "Java interface", "Keeps unfinished downloads across process death", $tags="port")
+        Component(queue, "DownloadQueue", "Java", "One song at a time; progress; retries after connection problems; saves what's left", $tags="core")
+        Component(port, "MusicDownloader", "Java interface", "Search, pages, track lists, stream lookup, download", $tags="port")
+        Component(exporting, "ExportingDownloader", "Java, decorator", "Wraps the engine adapter; moves finished tracks to the destination", $tags="core")
+        Component(destPort, "TrackDestination", "Java interface", "Where finished tracks go", $tags="port")
+    }
+    Boundary(adapters, "Adapters") {
+        Component(jsonStore, "JsonQueueStore", "Java, org.json (storage)", "Implements QueueStore; atomic JSON file")
+        Component(worker, "DownloadWorker", "WorkManager worker (work)", "Foreground while the queue has work; progress notification with Stop")
+        Component(chaquopy, "ChaquopyMuzlibAdapter", "Java, Chaquopy (python)", "Implements MusicDownloader; all Python calls on one thread")
+        Component(saf, "LibraryFolder, SafTrackDestination", "Java, Storage Access Framework (storage)", "Implements TrackDestination")
+    }
+    Component(root, "MuzlibApplication", "Application, composition root", "Creates adapters and wires them to the ports")
+}
+
+Rel_D(screens, port, "Searches, opens pages", "via port")
+Rel_D(songWindow, port, "Finds artists and album")
+Rel_R(songWindow, playback, "Play, pause, seek")
+Rel_D(queueSheet, queue, "Adds, stops, observes")
+Rel_D(playback, port, "Looks up the stream")
+Rel(playback, playbackSvc, "Plays", "MediaController")
+Rel(settings, private, "Settings, cookies.txt")
+Rel(settings, ytm, "Signs in", "WebView")
+
+Rel_D(queue, port, "Downloads, lists tracks")
+Rel_L(queue, storePort, "Saves what's left")
+Rel_D(exporting, port, "Implements; delegates to the adapter")
+Rel_R(exporting, destPort, "Delivers finished tracks")
+
+Rel_U(chaquopy, port, "Implements")
+Rel_D(chaquopy, engine, "Calls the bridge", "Chaquopy, in-process")
+Rel_U(jsonStore, storePort, "Implements")
+Rel_D(jsonStore, private, "download-queue.json")
+Rel_U(saf, destPort, "Implements")
+Rel_D(saf, library, "Writes tracks")
+Rel_U(worker, queue, "Waits until done; reads progress")
+Rel_D(worker, android, "Runs as a foreground service; notifies")
+Rel_U(android, worker, "Restarts after the process is ended")
+
+Rel(root, exporting, "Creates")
+Rel(root, queue, "Creates; restores from the store")
+Rel(root, worker, "Starts when the queue gets work")
+
+Lay_R(storePort, queue)
+Lay_R(queue, port)
+Lay_R(port, exporting)
+Lay_R(exporting, destPort)
+Lay_R(jsonStore, worker)
+Lay_R(worker, chaquopy)
+Lay_R(chaquopy, saf)
+
+SHOW_LEGEND()
+@enduml

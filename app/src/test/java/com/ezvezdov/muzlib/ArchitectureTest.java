@@ -23,7 +23,14 @@ public class ArchitectureTest {
 
     @Test
     public void corePortDependsOnNothingButJava() throws IOException {
-        assertEquals(List.of(), importsMatching("core", "import (android|androidx|com\\.chaquo|com\\.google|com\\.ezvezdov\\.muzlib\\.(python|ui))\\b.*"));
+        assertEquals(List.of(), importsMatching("core", "import (android|androidx|com\\.chaquo|com\\.google|com\\.ezvezdov\\.muzlib\\.(python|ui|work|storage|playback))\\b.*"));
+    }
+
+    @Test
+    public void backgroundWorkAndStorageDoNotKnowPython() throws IOException {
+        for (String adapter : List.of("work", "storage", "playback")) {
+            assertEquals(List.of(), importsMatching(adapter, "import (com\\.chaquo|com\\.ezvezdov\\.muzlib\\.python)\\b.*"));
+        }
     }
 
     @Test

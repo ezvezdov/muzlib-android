@@ -7,9 +7,13 @@ import com.ezvezdov.muzlib.core.DownloadQueue;
 import com.ezvezdov.muzlib.core.ExportingDownloader;
 import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.python.ChaquopyMuzlibAdapter;
+import com.ezvezdov.muzlib.storage.JsonQueueStore;
 import com.ezvezdov.muzlib.storage.LibraryFolder;
+import com.ezvezdov.muzlib.ui.Preferences;
+import com.ezvezdov.muzlib.work.DownloadWorker;
 
 import java.io.File;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 /**
@@ -30,20 +34,40 @@ public class MuzlibApplication extends Application {
             File engineLibrary = appStorageLibrary();
             downloader = new ExportingDownloader(new ChaquopyMuzlibAdapter(this, engineLibrary), engineLibrary,
                     () -> libraryFolder().destination());
+            // The cookie choice, also when the app is started in the background for downloads
+            downloader.setCookies(new Preferences(this).cookieSource());
         }
         return downloader;
     }
 
-    /** Where the user wants music. */
     /**
      * The download queue. It belongs to the app rather than a screen, so downloads go on
-     * while the screen is recreated (rotation, dark mode) or left with Back.
+     * while the screen is recreated (rotation, dark mode) or left with Back. While it has
+     * work, a {@link DownloadWorker} keeps the app running in the background; what's left is
+     * saved, so a new process (e.g. the worker restarted after Android ended the app) picks
+     * it up again.
      */
     public synchronized DownloadQueue downloadQueue() {
         if (downloadQueue == null) {
             downloadQueue = new DownloadQueue(downloader(),
                     Executors.newSingleThreadExecutor(r -> new Thread(r, "muzlib-downloads")),
                     Executors.newSingleThreadExecutor(r -> new Thread(r, "muzlib-track-lists")));
+            downloadQueue.restoreFrom(new JsonQueueStore(new File(getFilesDir(), "download-queue.json")));
+            downloadQueue.addListener(new DownloadQueue.Listener() {
+                private boolean hadWork;
+
+                @Override
+                public void onQueueChanged(List<DownloadQueue.Item> items) {
+                    boolean hasWork = false;
+                    for (DownloadQueue.Item item : items) {
+                        hasWork |= !item.state().finished();
+                    }
+                    if (hasWork && !hadWork) {
+                        DownloadWorker.start(MuzlibApplication.this);
+                    }
+                    hadWork = hasWork;
+                }
+            });
         }
         return downloadQueue;
     }
