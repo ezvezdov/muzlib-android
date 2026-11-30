@@ -1,0 +1,54 @@
+@startuml c4-container
+' C4 level 2 - Containers inside muzlib-android. Everything runs on the phone, in one
+' Android app; containers are the separately running parts: the Java app, the embedded
+' Python runtime, the native tools it starts as processes, and the data stores.
+' Render: java -jar plantuml.jar c4-container.puml  (C4-PlantUML ships with PlantUML)
+!include <C4/C4_Container>
+!pragma layout smetana
+
+title Container diagram for muzlib-android
+
+Person(listener, "Music listener", "Android phone user")
+System_Ext(apps, "Other Android apps", "Share links in; music players open downloaded tracks")
+
+System_Boundary(device, "muzlib-android (on the phone)") {
+    Container(ui, "Android app", "Java 17, Material 3", "Screens: search, artist and album pages, song window, download queue, settings, sign-in. Android-free core (MusicDownloader port, DownloadQueue) and the Chaquopy adapter.")
+    Container(playback, "Playback service", "Java, Media3 ExoPlayer", "MediaSessionService: streams the song from the song window; foreground service.")
+    Container(engine, "muzlib engine", "Python 3.14 via Chaquopy", "muzlib with yt-dlp, ytmusicapi, mutagen, syncedlyrics, in the app's process. A bridge offers search, pages, stream lookup and downloads (on a Python thread).")
+    Container(qjs, "QuickJS", "Native executable", "Solves YouTube's JavaScript challenges for yt-dlp.")
+    Container(ffmpeg, "FFmpeg / FFprobe", "Native executables", "Convert or remux audio for yt-dlp (Opus, M4A, MP3).")
+    ContainerDb(private, "App private storage", "SharedPreferences, files", "Settings, cookies.txt, yt-dlp cache.")
+    ContainerDb(library, "Music library", "Shared storage folder", "Tagged audio files with covers and lyrics; .muzlib/db.json.")
+}
+
+System_Ext(android, "Android system media controls", "Notification, lock screen")
+System_Ext(media, "YouTube media servers", "Audio streams, cover art")
+System_Ext(ytm, "YouTube Music", "InnerTube API, sign-in")
+System_Ext(lyrics, "Lyrics services", "LRCLIB, NetEase, Genius")
+
+Rel_D(listener, ui, "Uses", "Touch UI")
+Rel_D(apps, ui, "Shares links to", "ACTION_SEND")
+Rel(apps, library, "Read downloaded tracks from", "FileProvider")
+
+BiRel_D(ui, engine, "Calls through the MusicDownloader port; gets progress back", "Chaquopy, in-process")
+Rel_L(ui, playback, "Plays a stream (address, headers)", "MediaController")
+Rel(ui, private, "Settings, cookies")
+Rel(ui, ytm, "Signs in, captures cookies", "WebView")
+
+Rel_D(engine, qjs, "Solves JS challenges", "Subprocess")
+Rel_D(engine, ffmpeg, "Converts audio", "Subprocess")
+Rel_D(engine, private, "Cookies, cache")
+Rel_D(engine, library, "Writes tracks, db.json")
+Rel(engine, ytm, "Search, pages, lyrics", "ytmusicapi")
+Rel(engine, media, "Downloads audio, covers", "yt-dlp")
+Rel(engine, lyrics, "Looks up lyrics", "syncedlyrics")
+
+Rel_D(playback, media, "Streams audio", "HTTPS range requests")
+Rel_D(playback, android, "Publishes playback", "MediaSession")
+
+Lay_R(android, media)
+Lay_R(media, ytm)
+Lay_R(ytm, lyrics)
+
+SHOW_LEGEND()
+@enduml

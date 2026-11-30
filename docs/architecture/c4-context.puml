@@ -1,0 +1,28 @@
+@startuml c4-context
+' C4 level 1 - System Context: muzlib-android and the people and systems around it.
+' Render: java -jar plantuml.jar c4-context.puml  (C4-PlantUML ships with PlantUML)
+!include <C4/C4_Context>
+!pragma layout smetana
+
+title System Context diagram for muzlib-android
+
+Person(listener, "Music listener", "Owns an Android phone; wants music from YouTube Music as tagged audio files in a local library, and to listen before downloading.")
+
+System(app, "muzlib-android", "Android app (Java, Material 3) with the muzlib Python engine embedded. Searches YouTube Music, downloads and tags songs, albums and discographies into a library folder, and streams songs. Runs entirely on the phone: no backend server.")
+
+System_Ext(ytm, "YouTube Music", "Search, album and artist pages, lyrics (InnerTube API); account sign-in for optional cookies.")
+System_Ext(media, "YouTube media servers", "Serve the audio streams (googlevideo) and cover art (Google image servers).")
+System_Ext(lyrics, "Lyrics services", "LRCLIB, NetEase and Genius: synced or plain lyrics when YouTube Music has none.")
+System_Ext(apps, "Other Android apps", "YouTube Music app or a browser share song, album and artist links; music players play the downloaded files.")
+System_Ext(android, "Android system media controls", "Media notification and lock-screen controls while a song streams.")
+
+Rel(listener, app, "Searches, downloads, streams, changes settings", "Touch UI")
+Rel(apps, app, "Shares links to", "Android share sheet (ACTION_SEND)")
+Rel(app, apps, "Offers downloaded tracks to", "Shared storage, FileProvider")
+Rel(app, ytm, "Searches, reads pages and lyrics; signs in", "HTTPS, JSON")
+Rel(app, media, "Downloads and streams audio; fetches covers", "HTTPS")
+Rel(app, lyrics, "Looks up lyrics", "HTTPS")
+BiRel(app, android, "Shows what plays; takes play, pause and seek from", "Media3 MediaSession")
+
+SHOW_LEGEND()
+@enduml
