@@ -120,6 +120,48 @@
 
             <TextView
                 style="@style/Muzlib.SettingsHeader"
+                android:text="@string/settings_display" />
+
+            <LinearLayout style="@style/Muzlib.SettingsGroup">
+
+                <LinearLayout
+                    android:id="@+id/row_bottom_controls"
+                    style="@style/Muzlib.SettingsRow"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        style="@style/Muzlib.SettingsIcon"
+                        android:src="@drawable/ic_phone" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Muzlib.SettingsTitle"
+                            android:text="@string/bottom_controls" />
+
+                        <TextView
+                            style="@style/Muzlib.SettingsSummary"
+                            android:text="@string/bottom_controls_summary" />
+                    </LinearLayout>
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/bottom_controls_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:clickable="false"
+                        android:focusable="false" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                style="@style/Muzlib.SettingsHeader"
                 android:text="@string/settings_account" />
 
             <LinearLayout style="@style/Muzlib.SettingsGroup">

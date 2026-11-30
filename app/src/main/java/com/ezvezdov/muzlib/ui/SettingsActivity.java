@@ -21,6 +21,7 @@ import com.ezvezdov.muzlib.MuzlibApplication;
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.AudioFormat;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -70,6 +71,12 @@ public class SettingsActivity extends AppCompatActivity {
         audioFormatSummary = findViewById(R.id.audio_format_summary);
         showAudioFormat();
         findViewById(R.id.row_audio_format).setOnClickListener(v -> chooseAudioFormat());
+        MaterialSwitch bottomControls = findViewById(R.id.bottom_controls_switch);
+        bottomControls.setChecked(preferences.bottomControls());
+        findViewById(R.id.row_bottom_controls).setOnClickListener(v -> {
+            bottomControls.toggle();
+            preferences.setBottomControls(bottomControls.isChecked());
+        });
 
         cookiesSummary = findViewById(R.id.cookies_summary);
         showCookies();

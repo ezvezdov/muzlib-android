@@ -17,8 +17,8 @@ import java.util.function.Consumer;
 
 /**
  * A song's details in a bottom sheet, laid out like the pages: big rounded cover, bold title,
- * a big Download button and round Share and Open buttons, then cards for its artists and
- * album (see {@link SongLinks}).
+ * sections with its artists and album (see {@link SongLinks}), then a big Download button and
+ * round Share and Open buttons.
  */
 final class SongSheet {
 

@@ -15,6 +15,7 @@ final class Preferences {
     private static final String AUDIO_FORMAT = "audio_format";
     private static final String COOKIE_MODE = "cookie_mode";
     private static final String RELEASE_SORT = "release_sort";
+    private static final String BOTTOM_CONTROLS = "bottom_controls";
     /** Opus: YouTube's own format, so no conversion and the smallest files. */
     private static final AudioFormat DEFAULT_FORMAT = AudioFormat.OPUS;
 
@@ -49,6 +50,15 @@ final class Preferences {
             case INCLUDED -> CookieSource.INCLUDED;
             case YOURS -> store.exists() ? new CookieSource.FromFile(store.file()) : CookieSource.NONE;
         };
+    }
+
+    /** "Controls at the bottom": the search field and filters in a bar at the bottom (see {@link BottomBar}). */
+    boolean bottomControls() {
+        return prefs.getBoolean(BOTTOM_CONTROLS, false);
+    }
+
+    void setBottomControls(boolean bottom) {
+        prefs.edit().putBoolean(BOTTOM_CONTROLS, bottom).apply();
     }
 
     AudioFormat audioFormat() {

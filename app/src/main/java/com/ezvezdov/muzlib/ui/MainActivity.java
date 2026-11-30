@@ -10,6 +10,7 @@ import android.text.TextWatcher;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -33,6 +34,8 @@ import com.ezvezdov.muzlib.core.MusicDownloader;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
+import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -70,6 +73,9 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService searchWorker = Executors.newSingleThreadExecutor();
     private ThumbnailLoader thumbnails;
     private Preferences preferences;
+    /** Search at the bottom (Settings), as when the screen was made; see {@link BottomBar}. */
+    private boolean bottomControls;
+    private BottomBar bottomBar;
     private MusicDownloader downloader;
     private QueueSheet queueSheet;
 
@@ -134,7 +140,9 @@ public class MainActivity extends AppCompatActivity {
         });
 
         results = new ResultsAdapter(thumbnails, result -> queueSheet.add(result), this::onResultOpened);
-        resultsView.setLayoutManager(new LinearLayoutManager(this));
+        // With controls at the bottom the best results are nearest the search field: bottom-up
+        bottomControls = preferences.bottomControls();
+        resultsView.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.VERTICAL, bottomControls));
         resultsView.setAdapter(results);
 
         searchField.setOnEditorActionListener((v, actionId, event) -> {
@@ -165,6 +173,22 @@ public class MainActivity extends AppCompatActivity {
         queueSheet = new QueueSheet(this, root, thumbnails);
         queueSheet.setOnQueueChanged(results::setQueue);
         queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
+        if (bottomControls) {
+            View searchBox = (View) findViewById(R.id.search_layout).getParent();
+            searchBox.setPadding(searchBox.getPaddingLeft(), 0, searchBox.getPaddingRight(), searchBox.getPaddingBottom());
+            bottomBar = new BottomBar(this, queueSheet, searchBusy, searchBox);
+            // No big "Muzlib" title: a small one in the top bar, as when the big one has
+            // collapsed in the usual layout, with the folder and settings buttons. Nothing collapses:
+            // that would push the list's bottom (the best results, bottom-up) below the screen
+            CollapsingToolbarLayout title = (CollapsingToolbarLayout) toolbar.getParent();
+            title.setTitleEnabled(false);
+            toolbar.setTitle(R.string.app_name);
+            AppBarLayout.LayoutParams params = (AppBarLayout.LayoutParams) title.getLayoutParams();
+            params.setScrollFlags(0);
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            title.setLayoutParams(params);
+            bottomBar.setOnHeightChanged(this::updateListPadding);
+        }
         applyInsets();
 
         renderMessage();
@@ -244,6 +268,9 @@ public class MainActivity extends AppCompatActivity {
         }
         // Settings may have changed the cookies; the engine picks them up on its next call
         downloader.setCookies(preferences.cookieSource());
+        if (bottomControls != preferences.bottomControls()) {
+            recreate(); // the controls moved (Settings)
+        }
     }
 
     private void bindViews() {
@@ -276,9 +303,22 @@ public class MainActivity extends AppCompatActivity {
         int system = insets == null ? 0 : insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime()).bottom;
         int padding = Math.max(queueSheet.bottomSpace(), system);
-        if (resultsView.getPaddingBottom() != padding) {
+        if (bottomBar != null) {
+            bottomBar.place();
+            padding = bottomBar.coveredHeight();
+        }
+        int bottom = padding;
+        if (resultsView.getPaddingBottom() != bottom) {
             // Called from layout listeners; changing padding inside the layout pass would relayout twice
-            resultsView.post(() -> resultsView.setPadding(0, resultsView.getPaddingTop(), 0, padding));
+            resultsView.post(() -> {
+                // Bottom-up, the best result stays in view above the bar when the space changes
+                LinearLayoutManager layout = (LinearLayoutManager) resultsView.getLayoutManager();
+                boolean atStart = bottomBar != null && layout != null && layout.findFirstVisibleItemPosition() <= 0;
+                resultsView.setPadding(0, resultsView.getPaddingTop(), 0, bottom);
+                if (atStart) {
+                    resultsView.scrollToPosition(0);
+                }
+            });
         }
     }
 
