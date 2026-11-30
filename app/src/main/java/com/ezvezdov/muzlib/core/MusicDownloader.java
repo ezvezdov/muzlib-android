@@ -54,6 +54,13 @@ public interface MusicDownloader {
     List<SearchResult> tracks(SearchResult result) throws MuzlibException;
 
     /**
+     * Loads an album page: its songs and release year.
+     *
+     * @param album an {@link SearchType#ALBUM} result returned by this instance
+     */
+    AlbumPage albumPage(SearchResult album) throws MuzlibException;
+
+    /**
      * Loads an artist page: their albums and singles (see {@link ReleaseSort}) and songs.
      *
      * @param artist an {@link SearchType#ARTIST} result returned by this instance

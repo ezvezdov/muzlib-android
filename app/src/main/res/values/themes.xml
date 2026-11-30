@@ -30,10 +30,53 @@
         <item name="waveAmplitude">0dp</item>
     </style>
 
-    <!-- The artist's name over their picture: big and bold, like music players -->
-    <style name="Muzlib.ArtistName" parent="TextAppearance.Material3.DisplayMedium">
+    <!-- The app's look, set by the artist page and shared by every screen:
+         big bold titles, a rounded picture card, grey fact pills, and big pill buttons -->
+
+    <!-- The name on an artist, album or list page, under its picture: big and bold -->
+    <style name="Muzlib.PageTitle" parent="TextAppearance.Material3.DisplayMedium">
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- A screen's title (Muzlib, Settings, setup): bold, a size smaller than a page title -->
+    <style name="Muzlib.ScreenTitle" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- A title in a sheet (a song's details) -->
+    <style name="Muzlib.SheetTitle" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- The main action of a page ("Download all", "Continue"): a big pill -->
+    <style name="Muzlib.BigButton" parent="Widget.Material3.Button.Icon">
+        <item name="android:minHeight">64dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleMedium</item>
+        <item name="cornerRadius">32dp</item>
+        <item name="iconGravity">textStart</item>
+    </style>
+
+    <!-- A second action next to the main one (the sort button): a big tonal pill -->
+    <style name="Muzlib.BigButton.Tonal" parent="Widget.Material3.Button.TonalButton.Icon">
+        <item name="android:minHeight">64dp</item>
+        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="cornerRadius">32dp</item>
+    </style>
+
+    <!-- A small action next to a big pill (Share, Open): a round tonal button as tall as the pill -->
+    <style name="Muzlib.RoundButton" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="android:minWidth">64dp</item>
+        <item name="android:minHeight">64dp</item>
+        <item name="iconSize">26dp</item>
+        <!-- An icon-only button: no padding and no gap for text, so the icon sits in the middle -->
+        <item name="android:padding">0dp</item>
+        <item name="android:insetLeft">0dp</item>
+        <item name="android:insetRight">0dp</item>
+        <item name="iconPadding">0dp</item>
+        <item name="iconGravity">textStart</item>
     </style>
 
     <!-- Settings-style group: rounded container with rows inside (Android 16 Settings) -->

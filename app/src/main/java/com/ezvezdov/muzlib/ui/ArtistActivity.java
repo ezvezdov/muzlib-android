@@ -2,22 +2,11 @@ package com.ezvezdov.muzlib.ui;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
 import android.os.Bundle;
-import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.ImageView;
-import android.widget.TextView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -31,18 +20,19 @@ import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.ezvezdov.muzlib.core.SearchType;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.ChipGroup;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * An artist's page, like in music players: their picture as a big rounded card, their name in
- * big letters, pills with how many albums, singles and songs they have, one row with
- * "Download all" and the sort button, then carousels of their
- * "Albums & EPs" and "Singles" (each with "See all") and their songs, in the chosen order. The top bar shows their name once the big one has scrolled away. The download queue
- * is at the bottom.
+ * An artist's page, like in music players (see {@link PageHeader}): their picture as a big
+ * rounded card, their name in big letters, pills with how many albums, singles and songs they
+ * have, one row with "Download all" and the sort button, then carousels of their "Albums & EPs"
+ * and "Singles" (each with "See all") and their songs, in the chosen order. The top bar has
+ * Share and, in its menu, Open in YouTube Music, and shows the name once the big one has
+ * scrolled away. The download queue is at the bottom.
  */
 public class ArtistActivity extends AppCompatActivity {
 
@@ -50,20 +40,14 @@ public class ArtistActivity extends AppCompatActivity {
         context.startActivity(ResultIntents.put(new Intent(context, ArtistActivity.class), artist));
     }
 
-    /** The picture card's height follows the picture's shape, within these limits. */
-    private static final int MIN_PICTURE_DP = 220;
-    private static final int MAX_PICTURE_DP = 480;
-
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private MusicDownloader downloader;
     private ThumbnailLoader thumbnails;
     private QueueSheet queueSheet;
     private Preferences preferences;
     private SearchResult artist;
-    private View root;
     private RecyclerView list;
-    private MaterialToolbar toolbar;
-    private final Header header = new Header();
+    private PageHeader header;
     private CarouselRow albums;
     private CarouselRow singles;
     private ListRows.Title songsTitle;
@@ -87,11 +71,18 @@ public class ArtistActivity extends AppCompatActivity {
         downloader = ((MuzlibApplication) getApplication()).downloader();
         preferences = new Preferences(this);
         thumbnails = new ThumbnailLoader();
-        root = findViewById(R.id.main);
         list = findViewById(R.id.browse_list);
-        setUpToolbar();
+        MaterialToolbar toolbar = Pages.setUpToolbar(this, artist);
 
-        queueSheet = new QueueSheet(this, root, thumbnails);
+        queueSheet = new QueueSheet(this, findViewById(R.id.main), thumbnails);
+        header = new PageHeader(this, artist.name())
+                .withPicture()
+                .withDownloadAll(() -> queueSheet.add(artist))
+                .withSort(preferences::releaseSort, () ->
+                        SortSheet.show(this, artist.name(), preferences.releaseSort(), sort -> {
+                            preferences.setReleaseSort(sort);
+                            show();
+                        }));
         songs = new ResultsAdapter(thumbnails, queueSheet::add, this::onOpened);
         albums = new CarouselRow(getString(R.string.section_albums), thumbnails, this::onOpened,
                 () -> ReleaseListActivity.open(this, artist, ReleaseListActivity.ALBUMS));
@@ -103,57 +94,19 @@ public class ArtistActivity extends AppCompatActivity {
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView view, int dx, int dy) {
-                updateTitle();
+                PageHeader.updateToolbarTitle(list, toolbar, artist.name());
             }
         });
         queueSheet.setOnQueueChanged(songs::setQueue);
-        queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, 0, bars.right, 0);
-            queueSheet.applyInsets(bars);
-            updateListPadding();
-            return insets;
-        });
+        Pages.keepListClear(this, list, queueSheet);
 
         // The small picture from the search while the large one loads
         thumbnails.load(artist.thumbnailUrl(), bitmap -> {
             if (!largePicture) {
-                header.picture(bitmap);
+                header.setPicture(bitmap);
             }
         });
         load();
-    }
-
-    private void setUpToolbar() {
-        toolbar = findViewById(R.id.toolbar);
-        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        // Share as an icon next to the menu (⋮), which has Open in YouTube Music
-        toolbar.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_share) {
-                ResultIntents.share(this, artist);
-                return true;
-            }
-            if (item.getItemId() == R.id.action_open_youtube_music) {
-                ResultIntents.open(this, artist);
-                return true;
-            }
-            return false;
-        });
-        Menu menu = toolbar.getMenu();
-        menu.findItem(R.id.action_share).setVisible(!artist.link().isEmpty());
-        menu.findItem(R.id.action_open_youtube_music).setVisible(!artist.link().isEmpty());
-    }
-
-    /** The top bar shows the artist's name once the big one has scrolled out of sight. */
-    private void updateTitle() {
-        View top = list.getLayoutManager() == null ? null : list.getLayoutManager().findViewByPosition(0);
-        View name = top == null ? null : top.findViewById(R.id.artist_name);
-        boolean nameVisible = name != null && top.getTop() + name.getBottom() > 0;
-        CharSequence title = nameVisible ? "" : artist.name();
-        if (!title.toString().contentEquals(toolbar.getTitle() == null ? "" : toolbar.getTitle())) {
-            toolbar.setTitle(title);
-        }
     }
 
     @Override
@@ -175,7 +128,7 @@ public class ArtistActivity extends AppCompatActivity {
     }
 
     private void load() {
-        header.loading();
+        header.setLoading();
         worker.execute(() -> {
             try {
                 ArtistPage found = downloader.artistPage(artist);
@@ -185,7 +138,7 @@ public class ArtistActivity extends AppCompatActivity {
                         page = found;
                         if (!found.imageUrl().isEmpty()) {
                             largePicture = true;
-                            thumbnails.load(found.imageUrl(), header::picture);
+                            thumbnails.load(found.imageUrl(), header::setPicture);
                         }
                         show();
                     }
@@ -193,7 +146,7 @@ public class ArtistActivity extends AppCompatActivity {
             } catch (MuzlibException e) {
                 runOnUiThread(() -> {
                     if (!isDestroyed()) {
-                        header.failed(e.getMessage());
+                        header.setFailed(e.getMessage());
                     }
                 });
             }
@@ -207,17 +160,11 @@ public class ArtistActivity extends AppCompatActivity {
         singles.submit(BrowseActivity.results(sorted.singles()));
         songs.submit(BrowseActivity.results(sorted.songs()));
         songsTitle.setVisible(!sorted.songs().isEmpty());
-        header.loaded(sorted);
-    }
-
-    private void updateListPadding() {
-        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-        int system = insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
-        int padding = Math.max(queueSheet.bottomSpace(), system);
-        if (list.getPaddingBottom() != padding) {
-            // Called from layout listeners; changing padding inside the layout pass would relayout twice
-            list.post(() -> list.setPadding(0, list.getPaddingTop(), 0, padding));
-        }
+        List<String> pills = new ArrayList<>();
+        Pages.addCount(this, pills, R.plurals.artist_albums, sorted.albums().size());
+        Pages.addCount(this, pills, R.plurals.artist_singles, sorted.singles().size());
+        Pages.addCount(this, pills, R.plurals.artist_songs, sorted.songs().size());
+        header.setLoaded(pills, sorted.releaseCount() + sorted.songs().size() > 0);
     }
 
     @Override
@@ -230,123 +177,5 @@ public class ArtistActivity extends AppCompatActivity {
             thumbnails.shutdown();
         }
         super.onDestroy();
-    }
-
-    /** The picture card, name, count pills, buttons and a status line; the list's first row. */
-    private final class Header extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-        private ArtistPage shown;
-        private Bitmap pictureBitmap;
-        private boolean busy;
-        private String error;
-
-        void picture(Bitmap bitmap) {
-            pictureBitmap = bitmap;
-            notifyItemChanged(0);
-        }
-
-        void loading() {
-            busy = true;
-            error = null;
-            notifyItemChanged(0);
-        }
-
-        void loaded(ArtistPage loaded) {
-            shown = loaded;
-            busy = false;
-            error = null;
-            notifyItemChanged(0);
-        }
-
-        void failed(String message) {
-            busy = false;
-            error = message;
-            notifyItemChanged(0);
-        }
-
-        @Override
-        public int getItemCount() {
-            return 1;
-        }
-
-        @NonNull
-        @Override
-        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_artist_header, parent, false);
-            ((TextView) view.findViewById(R.id.artist_name)).setText(artist.name());
-            view.findViewById(R.id.artist_download_all).setOnClickListener(v -> queueSheet.add(artist));
-            view.findViewById(R.id.artist_sort).setOnClickListener(v ->
-                    SortSheet.show(ArtistActivity.this, artist.name(), preferences.releaseSort(), sort -> {
-                        preferences.setReleaseSort(sort);
-                        show();
-                    }));
-            return new RecyclerView.ViewHolder(view) {
-            };
-        }
-
-        @Override
-        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-            View view = holder.itemView;
-            bindPicture(view);
-
-            ChipGroup counts = view.findViewById(R.id.artist_counts);
-            counts.removeAllViews();
-            if (shown != null) {
-                addCount(counts, R.plurals.artist_albums, shown.albums().size());
-                addCount(counts, R.plurals.artist_singles, shown.singles().size());
-                addCount(counts, R.plurals.artist_songs, shown.songs().size());
-            }
-            counts.setVisibility(counts.getChildCount() > 0 ? View.VISIBLE : View.GONE);
-
-            boolean empty = shown != null && shown.releaseCount() + shown.songs().size() == 0;
-            MaterialButton sort = view.findViewById(R.id.artist_sort);
-            ListRows.Sort.show(sort, preferences.releaseSort());
-            // Only worth it with more than one thing to put in order
-            sort.setVisibility(shown != null && shown.releaseCount() + shown.songs().size() > 1 ? View.VISIBLE : View.GONE);
-            view.<Button>findViewById(R.id.artist_download_all).setEnabled(shown != null && !empty);
-            view.findViewById(R.id.artist_busy).setVisibility(busy ? View.VISIBLE : View.GONE);
-            TextView status = view.findViewById(R.id.artist_status);
-            String text = error != null ? getString(R.string.browse_failed) + "\n" + error
-                    : empty ? getString(R.string.browse_empty) : null;
-            status.setText(text);
-            status.setVisibility(text == null ? View.GONE : View.VISIBLE);
-            Button copy = view.findViewById(R.id.artist_copy_error);
-            copy.setVisibility(error == null ? View.GONE : View.VISIBLE);
-            String details = error;
-            copy.setOnClickListener(v -> ErrorClipboard.copy(ArtistActivity.this, getString(R.string.browse_failed), details));
-        }
-
-        /**
-         * Shows the picture in a card as tall as its shape needs, so it's cropped as little as
-         * possible: about square for an artist photo, shorter for a wide banner.
-         */
-        private void bindPicture(View view) {
-            ImageView picture = view.findViewById(R.id.artist_picture);
-            if (pictureBitmap == null) {
-                return;
-            }
-            picture.setImageBitmap(pictureBitmap);
-            int width = list.getWidth() - view.getPaddingStart() - view.getPaddingEnd();
-            if (width <= 0) {
-                return;
-            }
-            float density = getResources().getDisplayMetrics().density;
-            int height = width * pictureBitmap.getHeight() / Math.max(1, pictureBitmap.getWidth());
-            height = Math.max((int) (MIN_PICTURE_DP * density), Math.min((int) (MAX_PICTURE_DP * density), height));
-            ViewGroup.LayoutParams params = picture.getLayoutParams();
-            if (params.height != height) {
-                params.height = height;
-                picture.setLayoutParams(params);
-            }
-        }
-
-        private void addCount(ChipGroup group, int plural, int count) {
-            if (count == 0) {
-                return;
-            }
-            TextView pill = (TextView) LayoutInflater.from(group.getContext())
-                    .inflate(R.layout.item_count_pill, group, false);
-            pill.setText(getResources().getQuantityString(plural, count, count));
-            group.addView(pill);
-        }
     }
 }

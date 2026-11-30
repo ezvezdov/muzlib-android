@@ -50,7 +50,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:text="@string/setup_title"
-                android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                android:textAppearance="@style/Muzlib.ScreenTitle"
                 android:textColor="?attr/colorOnSurface" />
 
             <TextView
@@ -266,11 +266,12 @@
         </LinearLayout>
     </ScrollView>
 
+    <!-- The page's main action, a big pill like "Download all" on artist pages -->
     <Button
         android:id="@+id/setup_continue"
-        android:layout_width="wrap_content"
+        style="@style/Muzlib.BigButton"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:layout_margin="24dp"
+        android:layout_margin="16dp"
         android:text="@string/setup_continue" />
 </LinearLayout>

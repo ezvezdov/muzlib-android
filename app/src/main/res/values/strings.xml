@@ -59,7 +59,6 @@
     <string name="share">Share</string>
     <string name="back">Back</string>
     <string name="no_browser">No app can open YouTube Music links</string>
-    <string name="browse_loading">Loading…</string>
     <string name="browse_failed">Couldn’t load this page</string>
     <string name="browse_empty">Nothing to download here</string>
     <string name="open_music_folder">Open music folder</string>
@@ -163,10 +162,6 @@
     <string name="version">Version</string>
     <string name="engine">Download engine</string>
     <string name="engine_summary">muzlib with yt-dlp and ytmusicapi, running in embedded Python</string>
-    <plurals name="browse_songs">
-        <item quantity="one">%d song</item>
-        <item quantity="other">%d songs</item>
-    </plurals>
     <plurals name="artist_albums">
         <item quantity="one">%d Album or EP</item>
         <item quantity="other">%d Albums &amp; EPs</item>

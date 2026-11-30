@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Top of an artist page: their picture as a rounded card, their name in big letters, count
-     pills, one row with "Download all" and the sort button, and a status
-     line while loading or after an error -->
+<!-- The top of an artist, album or list page (PageHeader): a picture as a big rounded card,
+     the name in big letters (scrolling sideways when it's too long), fact pills, cards with
+     the album's artists, one row with the main button and the sort button, and a status line
+     while loading or after an error. Parts a page doesn't use are hidden. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -11,36 +12,48 @@
     android:paddingTop="8dp"
     android:paddingBottom="8dp">
 
-    <!-- Height follows the picture's shape (ArtistActivity) -->
+    <!-- Height follows the picture's shape (PageHeader) -->
     <com.google.android.material.imageview.ShapeableImageView
-        android:id="@+id/artist_picture"
+        android:id="@+id/page_picture"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/artist_picture_height"
+        android:layout_height="@dimen/page_picture_height"
         android:background="?attr/colorSurfaceContainerHighest"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop"
+        android:visibility="gone"
         app:shapeAppearance="@style/ShapeAppearance.Material3.Corner.ExtraLarge" />
 
     <TextView
-        android:id="@+id/artist_name"
+        android:id="@+id/page_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:layout_marginBottom="16dp"
         android:accessibilityHeading="true"
-        android:ellipsize="end"
-        android:maxLines="2"
+        android:ellipsize="marquee"
+        android:marqueeRepeatLimit="marquee_forever"
         android:paddingHorizontal="8dp"
-        android:textAppearance="@style/Muzlib.ArtistName" />
+        android:requiresFadingEdge="horizontal"
+        android:singleLine="true"
+        android:textAppearance="@style/Muzlib.PageTitle" />
 
     <com.google.android.material.chip.ChipGroup
-        android:id="@+id/artist_counts"
+        android:id="@+id/page_pills"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
         app:chipSpacingHorizontal="8dp"
         app:chipSpacingVertical="8dp" />
 
+    <!-- The album's artists, a card each (item_artist_card); each opens their page -->
     <LinearLayout
+        android:id="@+id/page_artists"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/page_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -48,34 +61,29 @@
         android:orientation="horizontal">
 
         <Button
-            android:id="@+id/artist_download_all"
-            style="@style/Widget.Material3.Button.Icon"
+            android:id="@+id/page_download_all"
+            style="@style/Muzlib.BigButton"
             android:layout_width="0dp"
-            android:layout_height="64dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:enabled="false"
             android:text="@string/download_all"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            app:cornerRadius="32dp"
-            app:icon="@drawable/ic_download"
-            app:iconGravity="textStart" />
+            app:icon="@drawable/ic_download" />
 
-        <!-- How the albums, singles and songs below are sorted, e.g. "Year ↓" -->
+        <!-- How the list below is sorted, e.g. "Year ↓" -->
         <Button
-            android:id="@+id/artist_sort"
-            style="@style/Widget.Material3.Button.TonalButton.Icon"
+            android:id="@+id/page_sort"
+            style="@style/Muzlib.BigButton.Tonal"
             android:layout_width="wrap_content"
-            android:layout_height="64dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:textAppearance="?attr/textAppearanceTitleSmall"
             android:visibility="gone"
-            app:cornerRadius="32dp"
             app:icon="@drawable/ic_arrow_downward"
             app:iconGravity="end" />
     </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
-        android:id="@+id/artist_busy"
+        android:id="@+id/page_busy"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -83,7 +91,7 @@
         android:visibility="gone" />
 
     <TextView
-        android:id="@+id/artist_status"
+        android:id="@+id/page_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
@@ -93,7 +101,7 @@
         android:visibility="gone" />
 
     <Button
-        android:id="@+id/artist_copy_error"
+        android:id="@+id/page_copy_error"
         style="@style/Widget.Material3.Button.TonalButton.Icon"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

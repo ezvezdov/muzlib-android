@@ -6,10 +6,8 @@ import android.os.Bundle;
 import android.view.View;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -19,19 +17,19 @@ import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.MuzlibException;
 import com.ezvezdov.muzlib.core.Ranked;
-import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.ezvezdov.muzlib.core.SearchResult;
 import com.google.android.material.appbar.MaterialToolbar;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
-import com.google.android.material.snackbar.Snackbar;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * "See all" of an artist page: every album and EP, or every single, in a list with a sort
- * button (the same remembered order as the artist page's carousels).
+ * "See all" of an artist page: every album and EP, or every single, laid out like the other
+ * pages (see {@link PageHeader}): the section's name in big letters, pills with the artist and
+ * how many there are, "Download all" and the sort button (the same remembered order as the
+ * artist page), then the list.
  */
 public class ReleaseListActivity extends AppCompatActivity {
 
@@ -50,11 +48,9 @@ public class ReleaseListActivity extends AppCompatActivity {
     private Preferences preferences;
     private SearchResult artist;
     private boolean singles;
-    private View root;
-    private RecyclerView list;
-    private LinearProgressIndicator busy;
+    private String title;
+    private PageHeader header;
     private ResultsAdapter rows;
-    private ListRows.Sort sortRow;
     private List<Ranked> releases;
 
     @Override
@@ -66,40 +62,35 @@ public class ReleaseListActivity extends AppCompatActivity {
             return;
         }
         singles = SINGLES.equals(getIntent().getStringExtra(EXTRA_SECTION));
+        title = getString(singles ? R.string.section_singles : R.string.section_albums);
         EdgeToEdge.enable(this);
-        // The same screen layout as an album or artist page
+        // The same screen layout as an album page
         setContentView(R.layout.activity_browse);
+        findViewById(R.id.browse_busy).setVisibility(View.GONE);
         preferences = new Preferences(this);
         thumbnails = new ThumbnailLoader();
-        root = findViewById(R.id.main);
-        list = findViewById(R.id.browse_list);
-        busy = findViewById(R.id.browse_busy);
+        RecyclerView list = findViewById(R.id.browse_list);
+        MaterialToolbar toolbar = Pages.setUpToolbar(this, artist);
 
-        MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        toolbar.setTitle(singles ? R.string.section_singles : R.string.section_albums);
-        toolbar.setSubtitle(artist.name());
-        toolbar.getMenu().clear();
-        toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-
-        queueSheet = new QueueSheet(this, root, thumbnails);
+        queueSheet = new QueueSheet(this, findViewById(R.id.main), thumbnails);
+        header = new PageHeader(this, title)
+                .withDownloadAll(this::downloadAll)
+                .withSort(preferences::releaseSort, () ->
+                        SortSheet.show(this, artist.name() + " · " + title, preferences.releaseSort(), sort -> {
+                            preferences.setReleaseSort(sort);
+                            show();
+                        }));
         rows = new ResultsAdapter(thumbnails, queueSheet::add, release -> BrowseActivity.open(this, release));
-        sortRow = new ListRows.Sort(getString(singles ? R.string.section_singles : R.string.section_albums),
-                preferences::releaseSort, sort -> {
-            preferences.setReleaseSort(sort);
-            show();
-            list.scrollToPosition(0);
-        });
         list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(new ConcatAdapter(sortRow, rows));
-        queueSheet.setOnQueueChanged(rows::setQueue);
-        queueSheet.setOnBottomSpaceChanged(this::updateListPadding);
-        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(bars.left, 0, bars.right, 0);
-            queueSheet.applyInsets(bars);
-            updateListPadding();
-            return insets;
+        list.setAdapter(new ConcatAdapter(header, rows));
+        list.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView view, int dx, int dy) {
+                PageHeader.updateToolbarTitle(list, toolbar, title);
+            }
         });
+        queueSheet.setOnQueueChanged(rows::setQueue);
+        Pages.keepListClear(this, list, queueSheet);
 
         ArtistPage page = ArtistPages.get(artist.id());
         if (page != null) {
@@ -109,8 +100,17 @@ public class ReleaseListActivity extends AppCompatActivity {
         }
     }
 
+    /** Every release in this list goes into the download queue (songs already in it are skipped). */
+    private void downloadAll() {
+        if (releases != null) {
+            for (Ranked release : releases) {
+                queueSheet.add(release.result());
+            }
+        }
+    }
+
     private void load() {
-        busy.setVisibility(View.VISIBLE);
+        header.setLoading();
         worker.execute(() -> {
             try {
                 ArtistPage page = ((MuzlibApplication) getApplication()).downloader().artistPage(artist);
@@ -123,9 +123,7 @@ public class ReleaseListActivity extends AppCompatActivity {
             } catch (MuzlibException e) {
                 runOnUiThread(() -> {
                     if (!isDestroyed()) {
-                        busy.setVisibility(View.INVISIBLE);
-                        queueSheet.snackbar(Snackbar.make(root, getString(R.string.browse_failed) + ": " + e.getMessage(),
-                                Snackbar.LENGTH_LONG));
+                        header.setFailed(e.getMessage());
                     }
                 });
             }
@@ -133,7 +131,6 @@ public class ReleaseListActivity extends AppCompatActivity {
     }
 
     private void showPage(ArtistPage page) {
-        busy.setVisibility(View.INVISIBLE);
         releases = singles ? page.singles() : page.albums();
         show();
     }
@@ -142,19 +139,11 @@ public class ReleaseListActivity extends AppCompatActivity {
         if (releases == null) {
             return;
         }
-        ReleaseSort sort = preferences.releaseSort();
-        rows.submit(BrowseActivity.results(sort.sort(releases)));
-        sortRow.setVisible(releases.size() > 1);
-    }
-
-    private void updateListPadding() {
-        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
-        int system = insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
-        int padding = Math.max(queueSheet.bottomSpace(), system);
-        if (list.getPaddingBottom() != padding) {
-            // Called from layout listeners; changing padding inside the layout pass would relayout twice
-            list.post(() -> list.setPadding(0, list.getPaddingTop(), 0, padding));
-        }
+        rows.submit(BrowseActivity.results(preferences.releaseSort().sort(releases)));
+        List<String> pills = new ArrayList<>();
+        pills.add(artist.name());
+        Pages.addCount(this, pills, singles ? R.plurals.artist_singles : R.plurals.artist_albums, releases.size());
+        header.setLoaded(pills, !releases.isEmpty());
     }
 
     @Override

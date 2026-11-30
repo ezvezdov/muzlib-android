@@ -52,6 +52,11 @@ public class ExportingDownloaderTest {
         }
 
         @Override
+        public AlbumPage albumPage(SearchResult album) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public ArtistPage artistPage(SearchResult artist) {
             throw new UnsupportedOperationException();
         }

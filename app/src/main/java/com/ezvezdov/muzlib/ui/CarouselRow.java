@@ -117,10 +117,11 @@ final class CarouselRow extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             ((TextView) view.findViewById(R.id.carousel_info)).setText(release.info());
             ImageView cover = view.findViewById(R.id.carousel_cover);
             cover.setImageDrawable(null);
-            cover.setTag(release.thumbnailUrl());
-            thumbnails.load(release.thumbnailUrl(), bitmap -> {
+            String url = Pictures.medium(release.thumbnailUrl());
+            cover.setTag(url);
+            thumbnails.load(url, bitmap -> {
                 // The view may show another release by now
-                if (release.thumbnailUrl().equals(cover.getTag())) {
+                if (url.equals(cover.getTag())) {
                     cover.setImageBitmap(bitmap);
                 }
             });

@@ -7,6 +7,7 @@ import com.chaquo.python.PyException;
 import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import com.ezvezdov.muzlib.core.AlbumPage;
 import com.ezvezdov.muzlib.core.ArtistPage;
 import com.ezvezdov.muzlib.core.AudioFormat;
 import com.ezvezdov.muzlib.core.CookieSource;
@@ -130,6 +131,26 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 tracks.add(result(item, SearchType.SONG));
             }
             return tracks;
+        });
+    }
+
+    @Override
+    public AlbumPage albumPage(SearchResult album) throws MuzlibException {
+        return onPythonThread(() -> {
+            applyCookies();
+            PyObject response = call("album_page", album.id());
+            List<SearchResult> songs = new ArrayList<>();
+            for (PyObject item : response.callAttr("get", "results").asList()) {
+                songs.add(result(item, SearchType.SONG));
+            }
+            List<SearchResult> artists = new ArrayList<>();
+            PyObject found = response.callAttr("get", "artists");
+            if (found != null) {
+                for (PyObject item : found.asList()) {
+                    artists.add(result(item, SearchType.ARTIST));
+                }
+            }
+            return new AlbumPage(songs, number(response, "year"), artists);
         });
     }
 

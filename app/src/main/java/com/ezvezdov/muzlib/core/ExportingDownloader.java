@@ -56,6 +56,11 @@ public final class ExportingDownloader implements MusicDownloader {
     }
 
     @Override
+    public AlbumPage albumPage(SearchResult album) throws MuzlibException {
+        return engine.albumPage(album);
+    }
+
+    @Override
     public ArtistPage artistPage(SearchResult artist) throws MuzlibException {
         return engine.artistPage(artist);
     }

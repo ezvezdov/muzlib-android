@@ -4,6 +4,8 @@
     <dimen name="cover_radius_round">28dp</dimen>
     <dimen name="card_stroke">1dp</dimen>
     <dimen name="card_stroke_checked">2dp</dimen>
-    <!-- How tall the artist picture card is until it loads (then it follows the picture's shape) -->
-    <dimen name="artist_picture_height">360dp</dimen>
+    <!-- How tall a page's picture card is until it loads (then it follows the picture's shape) -->
+    <dimen name="page_picture_height">360dp</dimen>
+    <!-- A song's cover in its details sheet -->
+    <dimen name="sheet_cover_size">280dp</dimen>
 </resources>

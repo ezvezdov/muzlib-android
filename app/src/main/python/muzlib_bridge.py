@@ -107,6 +107,17 @@ def _artist_picture(result: dict, details: dict) -> str:
     return banners[-1].get("url", "") if banners else ""
 
 
+def album_artists(album: dict) -> list:
+    """An album's artists that have a YouTube Music ID (pages can be opened only for those)."""
+    seen = set()
+    artists = []
+    for artist in album.get("artists") or []:
+        if artist.get("id") and artist["id"] not in seen:
+            seen.add(artist["id"])
+            artists.append(artist)
+    return artists
+
+
 def _year(value) -> int:
     """A year as a number, or 0 if unknown."""
     text = str(value or "")
@@ -369,6 +380,53 @@ class Bridge:
             return _error("library", e)
         except Exception as e:
             return _error("service", e)
+
+    def album_page(self, result_id: str):
+        """An album page: its songs (kept for download()) and release year.
+
+        Returns {"results": [...songs like list_tracks()], "year": int (0 if unknown),
+        "artists": the album's artists like search results} or an error dict.
+        """
+        found = self._lookup(result_id)
+        response = self.list_tracks(result_id)
+        if "error" in response or found is None:
+            return response
+        st, result = found
+        year = _year(result.get("year"))
+        artists = album_artists(result)
+        if result.get("browseId"):
+            # The album itself names all its artists (one found on an artist page names only
+            # that artist) and its year (one opened from a link has none yet)
+            try:
+                album = self._muzlib(_FORMATS[0], self._LOOKUP).ytmusic.get_album(result["browseId"])
+                year = year or _year(album.get("year"))
+                result["year"] = year or ""
+                artists = album_artists(album) or artists
+            except Exception as e:
+                _log.info("No album details for %s: %s", result_id, e)
+        response["year"] = year
+        response["artists"] = [self._album_artist(artist) for artist in artists]
+        return response
+
+    def _album_artist(self, artist: dict) -> dict:
+        """One of an album's artists, kept like a search result (for the artist cards and page).
+
+        Albums name their artists without a picture; the artist's search result has their
+        square photo, so each artist is looked up by name once (matched by ID).
+        """
+        from muzlib.muzlib import SearchType
+        ml = self._muzlib(_FORMATS[0], self._LOOKUP)
+        found = {"browseId": artist["id"], "artist": artist.get("name", ""), "thumbnails": []}
+        try:
+            for result in ml.ytmusic.search(artist.get("name", ""), filter="artists", limit=5):
+                if result.get("browseId") == artist["id"]:
+                    found = result
+                    break
+        except Exception as e:
+            _log.info("No picture for artist %s: %s", artist.get("name"), e)
+        item = self._keep(ml, SearchType.ARTIST, dict(found))
+        item["type"] = "ARTIST"
+        return item
 
     def list_tracks(self, result_id: str):
         """The songs of an album or an artist's discography, kept for download().

@@ -12,6 +12,7 @@ import android.widget.TextView;
 import com.ezvezdov.muzlib.R;
 import com.ezvezdov.muzlib.core.ReleaseSort;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.color.MaterialColors;
 
@@ -94,6 +95,16 @@ final class SortSheet {
     private static int dp(Context context, int value) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
                 context.getResources().getDisplayMetrics());
+    }
+
+    /** Shows an order on a sort button: the field and an arrow for the direction, e.g. "Year ↓". */
+    static void showOn(MaterialButton button, ReleaseSort sort) {
+        Context context = button.getContext();
+        String field = label(context, sort.field());
+        button.setText(field);
+        button.setIconResource(sort.descending() ? R.drawable.ic_arrow_downward : R.drawable.ic_arrow_upward);
+        button.setContentDescription(context.getString(R.string.sort_description, field + ", "
+                + context.getString(sort.descending() ? R.string.sort_descending : R.string.sort_ascending)));
     }
 
     static String label(Context context, ReleaseSort.Field field) {
