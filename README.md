@@ -59,8 +59,43 @@ cd muzlib-android
 To use muzlib from another place (for example a git worktree):
 `./gradlew assembleDebug -PmuzlibSrc=/path/to/muzlib/src`.
 
-The release build (`./gradlew assembleRelease`) is signed with the local debug key, so it
-installs over a debug build; it is not meant for publishing to a store.
+A local release build (`./gradlew assembleRelease`) is signed with the local debug key, so it
+installs over a debug build. Optional build settings: `-Pabi=arm64-v8a` (one architecture only),
+`-PversionName=1.2.0 -PversionCode=12`.
+
+## Releases
+Publishing a release on GitHub (with a tag like `v1.2.0`) runs
+[`.github/workflows/release-apk.yml`](.github/workflows/release-apk.yml): it runs the tests,
+builds the APKs and attaches them to the release. It can also be run by hand from the Actions
+tab (the APKs are then kept as workflow artifacts, or attached to a release you name).
+
+| APK | For |
+|---|---|
+| `muzlib-<version>-arm64-v8a.apk` | Phones and tablets (almost all current devices) |
+| `muzlib-<version>-x86_64.apk` | Emulators, Chromebooks |
+| `muzlib-<version>-universal.apk` | Both, if unsure (larger) |
+
+Only these two architectures exist because Python 3.14 for Android is 64-bit only.
+
+**Signing.** So that each release installs as an update of the previous one, add a release key
+to the repository's secrets once (Settings > Secrets and variables > Actions). Create the key
+(keytool asks for the passwords; keep the file and the passwords safe: a lost key means users
+have to uninstall before installing a new release):
+
+```bash
+keytool -genkeypair -keystore muzlib-release.jks -alias muzlib -keyalg RSA -keysize 4096 -validity 10000
+base64 -w0 muzlib-release.jks   # the value for MUZLIB_KEYSTORE_BASE64
+```
+
+| Secret | Value |
+|---|---|
+| `MUZLIB_KEYSTORE_BASE64` | the keystore file, base64 |
+| `MUZLIB_KEYSTORE_PASSWORD` | the keystore password |
+| `MUZLIB_KEY_ALIAS` | `muzlib` (the alias above) |
+| `MUZLIB_KEY_PASSWORD` | the key password |
+
+Without these secrets the workflow still builds, but signs with a throwaway key, so those APKs
+can't update each other.
 
 ## Project layout
 | Path | Contents |

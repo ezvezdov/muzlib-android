@@ -5,6 +5,15 @@ plugins {
     alias(libs.plugins.chaquopy)
 }
 
+// Optional build settings, used by the release workflow (.github/workflows/release-apk.yml):
+//   -Pabi=arm64-v8a                     one ABI only (default: arm64-v8a and x86_64)
+//   -PversionName=1.2.0 -PversionCode=12
+// and a release signing key in environment variables (MUZLIB_KEYSTORE_FILE,
+// MUZLIB_KEYSTORE_PASSWORD, MUZLIB_KEY_ALIAS, MUZLIB_KEY_PASSWORD). Without them, release
+// builds are signed with the local debug key.
+val targetAbis = providers.gradleProperty("abi").map { it.split(",") }.getOrElse(listOf("arm64-v8a", "x86_64"))
+val releaseKeystore = providers.environmentVariable("MUZLIB_KEYSTORE_FILE").orNull
+
 android {
     namespace = "com.ezvezdov.muzlib"
     compileSdk {
@@ -15,20 +24,32 @@ android {
         applicationId = "com.ezvezdov.muzlib"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = providers.gradleProperty("versionCode").map { it.toInt() }.getOrElse(1)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.0")
 
         ndk {
-            // arm64-v8a: real devices, x86_64: emulator
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // arm64-v8a: real devices, x86_64: emulators and Chromebooks. Python 3.14 on Android
+            // exists only for these two; Chaquopy bundles it for the ABIs listed here.
+            abiFilters += targetAbis
+        }
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("MUZLIB_KEYSTORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("MUZLIB_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("MUZLIB_KEY_PASSWORD").get()
+            }
         }
     }
 
     buildTypes {
         release {
-            // Signed with this computer's debug key, so it installs over the debug build
-            // (keeping the app's data). Not for publishing to a store.
-            signingConfig = signingConfigs.getByName("debug")
+            // The release key when one is given (CI), else this computer's debug key, so a
+            // local release build installs over the debug build (keeping the app's data)
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**")

@@ -1,0 +1,139 @@
+# Builds release APKs, one per architecture plus a universal one.
+#
+# - Publishing a GitHub release: the APKs are attached to that release.
+# - Run manually (Actions > Release APKs > Run workflow): the APKs are kept as workflow
+#   artifacts, and also attached to a release if you give its tag.
+#
+# The app compiles muzlib's sources, so muzlib (https://github.com/ezvezdov/muzlib) is checked
+# out next to the code and passed to Gradle with -PmuzlibSrc.
+#
+# Signing: add the repository secrets MUZLIB_KEYSTORE_BASE64 (the keystore file, base64),
+# MUZLIB_KEYSTORE_PASSWORD, MUZLIB_KEY_ALIAS and MUZLIB_KEY_PASSWORD, so every release is
+# signed with the same key and installs as an update over the previous one. Without them the
+# APKs are signed with a throwaway debug key (fine for testing, but they can't update each other).
+name: Release APKs
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      muzlib_ref:
+        description: muzlib branch, tag or commit to build with
+        default: main
+      release_tag:
+        description: Also attach the APKs to this existing release (leave empty to only keep them as artifacts)
+        default: ""
+
+permissions:
+  contents: write # to attach APKs to a release
+
+concurrency:
+  group: release-apk-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+env:
+  MUZLIB_REF: ${{ inputs.muzlib_ref || 'main' }}
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ezvezdov/muzlib
+          ref: ${{ env.MUZLIB_REF }}
+          path: muzlib
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25 # gradle/gradle-daemon-jvm.properties asks for 25
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14" # Chaquopy builds with the same Python version the app embeds
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit and architecture tests
+        run: ./gradlew testDebugUnitTest -PmuzlibSrc="$GITHUB_WORKSPACE/muzlib/src"
+
+  build:
+    name: APK (${{ matrix.name }})
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: arm64-v8a # phones and tablets
+            abi: arm64-v8a
+          - name: x86_64 # emulators, Chromebooks
+            abi: x86_64
+          - name: universal # both, for when you don't know
+            abi: arm64-v8a,x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ezvezdov/muzlib
+          ref: ${{ env.MUZLIB_REF }}
+          path: muzlib
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        id: version
+        run: |
+          # "v1.2.0" -> "1.2.0"; manual runs without a tag get a dev version
+          name="${RELEASE_TAG#v}"
+          if [ -z "$name" ]; then name="dev-${GITHUB_SHA::7}"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MUZLIB_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "MUZLIB_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No MUZLIB_KEYSTORE_BASE64 secret: the APKs are signed with a throwaway debug key and can't be installed as updates of each other."
+          fi
+
+      - name: Build release APK
+        env:
+          MUZLIB_KEYSTORE_PASSWORD: ${{ secrets.MUZLIB_KEYSTORE_PASSWORD }}
+          MUZLIB_KEY_ALIAS: ${{ secrets.MUZLIB_KEY_ALIAS }}
+          MUZLIB_KEY_PASSWORD: ${{ secrets.MUZLIB_KEY_PASSWORD }}
+        run: >
+          ./gradlew assembleRelease
+          -PmuzlibSrc="$GITHUB_WORKSPACE/muzlib/src"
+          -Pabi=${{ matrix.abi }}
+          -PversionName=${{ steps.version.outputs.name }}
+          -PversionCode=${{ github.run_number }}
+
+      - name: Name the APK
+        id: apk
+        run: |
+          file="muzlib-${{ steps.version.outputs.name }}-${{ matrix.name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file }}
+          if-no-files-found: error
+
+      - name: Attach to the release
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" "${{ steps.apk.outputs.file }}" --clobber
