@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: rows' ripples follow the group's rounded corners (android:clipToOutline
+         as an attribute exists from API 31; older versions draw square ripples) -->
+    <style name="Muzlib.SettingsGroup" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/bg_settings_group</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+</resources>

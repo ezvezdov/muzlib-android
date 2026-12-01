@@ -111,11 +111,6 @@ final class PageHeader extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         notifyItemChanged(0);
     }
 
-    /** Redraws the sort button after the order changed. */
-    void sortChanged() {
-        notifyItemChanged(0);
-    }
-
     @Override
     public int getItemCount() {
         return 1;

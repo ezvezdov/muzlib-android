@@ -27,11 +27,6 @@ final class BottomBar {
     private int margin;
     private Runnable onHeightChanged = () -> { };
 
-    /** Whether the user chose controls at the bottom. */
-    static boolean enabled(AppCompatActivity activity) {
-        return new Preferences(activity).bottomControls();
-    }
-
     /** Adds an empty bar to the bottom of the screen's root ({@code R.id.main}), under the queue. */
     BottomBar(AppCompatActivity activity, QueueSheet queueSheet) {
         this.queueSheet = queueSheet;

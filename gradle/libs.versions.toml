@@ -6,8 +6,6 @@ material = "1.14.0"
 activity = "1.13.0"
 recyclerview = "1.4.0"
 junit = "4.13.2"
-junitVersion = "1.3.0"
-espressoCore = "3.7.0"
 youtubedlAndroid = "0.18.1"
 media3 = "1.11.1"
 work = "2.11.2"
@@ -21,8 +19,6 @@ media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", versi
 media3-session = { group = "androidx.media3", name = "media3-session", version.ref = "media3" }
 androidx-work-runtime = { group = "androidx.work", name = "work-runtime", version.ref = "work" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
-androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
-androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 # Only the prebuilt native binaries (ffmpeg, ffprobe, QuickJS) are taken from these AARs
 youtubedl-android-ffmpeg = { group = "io.github.junkfood02.youtubedl-android", name = "ffmpeg", version.ref = "youtubedlAndroid" }
 youtubedl-android-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedlAndroid" }

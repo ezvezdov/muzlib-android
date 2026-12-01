@@ -1,5 +1,6 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.annotation.SuppressLint;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -90,6 +91,7 @@ final class CarouselRow extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final class Covers extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final List<SearchResult> items = new ArrayList<>();
 
+        @SuppressLint("NotifyDataSetChanged") // the whole list is replaced
         void submit(List<SearchResult> releases) {
             items.clear();
             items.addAll(releases);

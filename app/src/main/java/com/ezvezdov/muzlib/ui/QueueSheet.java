@@ -20,6 +20,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -154,7 +155,7 @@ final class QueueSheet {
             @Override
             public void onStateChanged(@NonNull View view, int state) {
                 closeQueue.setEnabled(state == BottomSheetBehavior.STATE_EXPANDED);
-                header.setStateDescription(activity.getString(state == BottomSheetBehavior.STATE_EXPANDED
+                ViewCompat.setStateDescription(header, activity.getString(state == BottomSheetBehavior.STATE_EXPANDED
                         ? R.string.queue_expanded : R.string.queue_collapsed_state));
                 if (state == BottomSheetBehavior.STATE_EXPANDED || state == BottomSheetBehavior.STATE_COLLAPSED) {
                     fade(state == BottomSheetBehavior.STATE_EXPANDED ? 1 : 0);
@@ -394,8 +395,8 @@ final class QueueSheet {
         boolean known = queueProgress.total() > 0;
         setText(count, known
                 ? activity.getString(R.string.track_count, queueProgress.finished(), queueProgress.total()) : "");
-        count.setContentDescription(known ? activity.getString(R.string.queue_count_description,
-                queueProgress.finished(), queueProgress.total()) : null);
+        count.setContentDescription(known ? activity.getResources().getQuantityString(R.plurals.queue_count_description,
+                queueProgress.total(), queueProgress.finished(), queueProgress.total()) : null);
         if (progress.isIndeterminate() == known) {
             // Switching mode needs the indicator hidden first
             progress.setVisibility(View.INVISIBLE);

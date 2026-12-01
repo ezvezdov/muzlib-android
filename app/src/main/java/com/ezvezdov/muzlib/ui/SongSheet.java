@@ -1,7 +1,7 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
@@ -34,6 +34,7 @@ final class SongSheet {
      * @param onDownload  adds the song to the download queue
      * @param shownAlbum  the album whose page is open (no Open album for it), or {@code null}
      */
+    @SuppressLint("InflateParams") // a dialog's content has no parent to inflate into
     static void show(Activity context, SearchResult song, ThumbnailLoader thumbnails,
                      Consumer<SearchResult> onDownload, SearchResult shownAlbum) {
         BottomSheetDialog dialog = new BottomSheetDialog(context);

@@ -1,5 +1,6 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.util.TypedValue;
@@ -31,6 +32,7 @@ final class SortSheet {
      * @param subject  what's sorted, shown above "Sort by", e.g. "Albums & EPs"
      * @param onChosen called with every new choice
      */
+    @SuppressLint("InflateParams") // a dialog's content has no parent to inflate into
     static void show(Context context, String subject, ReleaseSort current, Consumer<ReleaseSort> onChosen) {
         BottomSheetDialog dialog = new BottomSheetDialog(context);
         View view = LayoutInflater.from(context).inflate(R.layout.sheet_sort, null);

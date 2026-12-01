@@ -62,7 +62,7 @@
         android:layout_height="48dp"
         android:layout_marginStart="8dp">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/download"
             style="?attr/materialIconButtonStyle"
             android:layout_width="match_parent"

@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -227,7 +228,7 @@ final class SafTrackDestination implements TrackDestination {
     private static String mimeType(String name) {
         int dot = name.lastIndexOf('.');
         String type = dot < 0 ? null
-                : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase());
+                : MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT));
         // Unknown types keep their name exactly; a mismatched type could get an extension appended
         return type != null ? type : "application/octet-stream";
     }

@@ -1,15 +1,5 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# R8 keep rules (AGP passes every file in src/main/keepRules to R8).
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
 # Called from Python (muzlib_bridge.py) by reflection
 -keep class com.ezvezdov.muzlib.python.ChaquopyMuzlibAdapter$Callbacks {
     public *;

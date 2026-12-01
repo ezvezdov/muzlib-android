@@ -21,7 +21,8 @@ import stat
 import threading
 import zipfile
 
-# Every activity instance (e.g. after a screen rotation) calls setup() from its own thread
+# setup() runs once, when the engine adapter starts Python; the lock keeps it safe should
+# another thread ever call it
 _lock = threading.Lock()
 _ready = False
 _bin_dir = None

@@ -63,6 +63,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_equalizer" />
 
                     <LinearLayout
@@ -94,6 +95,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_folder_open" />
 
                     <LinearLayout
@@ -133,6 +135,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_phone" />
 
                     <LinearLayout
@@ -175,6 +178,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_cookie" />
 
                     <LinearLayout
@@ -205,6 +209,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_account" />
 
                     <LinearLayout
@@ -235,6 +240,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_file_open" />
 
                     <LinearLayout
@@ -266,6 +272,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_logout" />
 
                     <LinearLayout
@@ -302,6 +309,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_info" />
 
                     <LinearLayout
@@ -328,6 +336,7 @@
 
                     <ImageView
                         style="@style/Muzlib.SettingsIcon"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_music_note" />
 
                     <LinearLayout

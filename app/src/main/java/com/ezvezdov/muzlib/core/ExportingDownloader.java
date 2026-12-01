@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -124,7 +125,7 @@ public final class ExportingDownloader implements MusicDownloader {
             leftovers = files.filter(Files::isRegularFile)
                     .filter(ExportingDownloader::isTrack)
                     .filter(path -> !engineLibrary.relativize(path).startsWith(ENGINE_DATA))
-                    .toList();
+                    .collect(Collectors.toList()); // Stream.toList() needs Android 14
         } catch (IOException | UncheckedIOException e) {
             return 0;
         }

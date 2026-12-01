@@ -18,8 +18,6 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
         ndk {
             // arm64-v8a: real devices, x86_64: emulator
             abiFilters += listOf("arm64-v8a", "x86_64")
@@ -173,6 +171,4 @@ dependencies {
     nativeTools(variantOf(libs.youtubedl.android.ffmpeg) { artifactType("aar") })
     nativeTools(variantOf(libs.youtubedl.android.library) { artifactType("aar") })
     testImplementation(libs.junit)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
 }

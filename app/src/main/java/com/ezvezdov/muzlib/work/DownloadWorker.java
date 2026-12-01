@@ -217,7 +217,7 @@ public class DownloadWorker extends Worker {
 
     /** The low-importance "Downloads" channel (no sound), created on first use. */
     private String channel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager().getNotificationChannel(CHANNEL) == null) {
+        if (manager().getNotificationChannel(CHANNEL) == null) {
             Context context = getApplicationContext();
             NotificationChannel channel = new NotificationChannel(CHANNEL,
                     context.getString(R.string.downloads_channel), NotificationManager.IMPORTANCE_LOW);

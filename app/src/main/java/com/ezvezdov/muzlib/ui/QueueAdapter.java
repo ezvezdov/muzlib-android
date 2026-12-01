@@ -19,7 +19,6 @@ import com.google.android.material.color.MaterialColors;
 import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.shape.ShapeAppearanceModel;
 
-import java.util.function.Consumer;
 
 /** The download queue in the bottom sheet: one row per download, with its state and an action. */
 final class QueueAdapter extends ListAdapter<DownloadQueue.Item, QueueAdapter.Holder> {

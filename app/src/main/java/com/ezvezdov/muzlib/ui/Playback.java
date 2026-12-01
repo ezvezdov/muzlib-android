@@ -1,5 +1,6 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.annotation.SuppressLint;
 import android.content.ComponentName;
 import android.content.Context;
 import android.net.Uri;
@@ -51,6 +52,8 @@ final class Playback {
     private static final long STREAM_FRESH_MS = 60 * 60 * 1000;
     private static final int STREAMS_KEPT = 10;
 
+    // Holds only the application context, which lives as long as the process
+    @SuppressLint("StaticFieldLeak")
     private static Playback instance;
 
     static Playback get(Context context) {

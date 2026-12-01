@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools">
     <item
         android:id="@+id/action_share"
         android:icon="@drawable/ic_share"
         android:title="@string/share"
-        app:showAsAction="always" />
-    <!-- An icon, like in the song window: the bar has no overflow (kebab) menu -->
+        app:showAsAction="always"
+        tools:ignore="AlwaysShowAction" />
+    <!-- An icon, like in the song window: the bar has no overflow (kebab) menu, so both
+         actions are always shown -->
     <item
         android:id="@+id/action_open_youtube_music"
         android:icon="@drawable/ic_open_in_new"
         android:title="@string/open_in_youtube_music"
-        app:showAsAction="always" />
+        app:showAsAction="always"
+        tools:ignore="AlwaysShowAction" />
 </menu>

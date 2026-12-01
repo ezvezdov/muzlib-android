@@ -94,8 +94,8 @@ public class SettingsActivity extends AppCompatActivity {
 
     private void showAudioFormat() {
         AudioFormat format = preferences.audioFormat();
-        audioFormatSummary.setText(getString(Preferences.label(format)) + " · "
-                + getString(Preferences.summary(format)));
+        audioFormatSummary.setText(getString(R.string.setting_summary,
+                getString(Preferences.label(format)), getString(Preferences.summary(format))));
     }
 
     /** Single-choice dialog, as the system apps use for picking one option. */
@@ -139,7 +139,7 @@ public class SettingsActivity extends AppCompatActivity {
             case INCLUDED -> R.string.cookies_included;
             case YOURS -> R.string.cookies_yours;
         };
-        cookiesSummary.setText(getString(title) + " · " + getString(summary));
+        cookiesSummary.setText(getString(R.string.setting_summary, getString(title), getString(summary)));
         boolean hasOwn = cookieStore.exists();
         findViewById(R.id.row_remove).setVisibility(hasOwn ? View.VISIBLE : View.GONE);
         findViewById(R.id.remove_divider).setVisibility(hasOwn ? View.VISIBLE : View.GONE);

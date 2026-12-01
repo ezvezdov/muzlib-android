@@ -1,5 +1,6 @@
 package com.ezvezdov.muzlib.ui;
 
+import android.annotation.SuppressLint;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -48,11 +49,13 @@ final class ResultsAdapter extends RecyclerView.Adapter<ResultsAdapter.Holder> {
     }
 
     /** Shows track numbers instead of covers, for an album's songs. */
+    @SuppressLint("NotifyDataSetChanged") // every row changes
     void setNumbered(boolean numbered) {
         this.numbered = numbered;
         notifyDataSetChanged();
     }
 
+    @SuppressLint("NotifyDataSetChanged") // the whole list is replaced
     void submit(List<SearchResult> results) {
         items.clear();
         items.addAll(results);
