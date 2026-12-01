@@ -1,15 +1,31 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+# Gradle and build output
+.gradle/
+/build/
+/app/build/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+/captures/
+
+# Machine-specific configuration (the Android SDK path)
 local.properties
+
+# Android Studio: share only the code style; everything else is per machine
+*.iml
+/.idea/*
+!/.idea/codeStyles/
+
+# Signing keys, should one ever be created
+*.jks
+*.keystore
+
+# Python caches (Chaquopy sources in app/src/main/python)
+__pycache__/
+*.pyc
+
+# Claude Code worktrees and local settings
+/.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
