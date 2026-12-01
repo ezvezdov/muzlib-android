@@ -306,7 +306,7 @@ public final class ChaquopyMuzlibAdapter implements MusicDownloader {
                 Python.start(new AndroidPlatform(appContext));
             }
             Python py = Python.getInstance();
-            Log.i(TAG, py.getModule("smoke").callAttr("versions").toString());
+            Log.i(TAG, py.getModule("android_env").callAttr("versions").toString());
             Log.i(TAG, py.getModule("android_env").callAttr("setup",
                     appContext.getApplicationInfo().nativeLibraryDir,
                     appContext.getFilesDir().getAbsolutePath()).toString());

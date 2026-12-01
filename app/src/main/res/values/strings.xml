@@ -32,7 +32,6 @@
     <string name="cancel">Cancel</string>
 
     <!-- Download card -->
-    <string name="retrieving">Getting track list…</string>
     <string name="track_count">%1$d of %2$d</string>
     <string name="cancelling">Stopping…</string>
     <string name="done">Added to your library</string>
@@ -99,7 +98,6 @@
     <string name="copy_error_label">Muzlib error</string>
     <string name="error_copied">Error copied</string>
     <string name="failed_tracks">Failed tracks</string>
-    <string name="ok">OK</string>
 
     <!-- Settings -->
     <string name="navigate_up">Back</string>

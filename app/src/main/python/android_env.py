@@ -133,3 +133,20 @@ def _report() -> str:
             status = f"{info.name} {info.version}, supported={info.supported}" if info else "not usable"
             lines.append(f"yt-dlp JS runtime {name}: {status}")
     return "\n".join(lines)
+
+
+def versions() -> str:
+    """The Python runtime and the main engine libraries, for the log at startup."""
+    import platform
+    import sys
+
+    import mutagen
+    import yt_dlp.version
+    import ytmusicapi
+
+    return "\n".join([
+        f"Python {sys.version.split()[0]} ({platform.machine()})",
+        f"yt-dlp {yt_dlp.version.__version__}",
+        f"ytmusicapi {ytmusicapi.__version__}",
+        f"mutagen {mutagen.version_string}",
+    ])
